@@ -24,7 +24,7 @@
     "@scalar/nestjs-api-reference": "^1.1.7",
     "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^13.2.0",
     "bullmq": "^6.1.2",
     "cache-manager": "^7.2.8",
     "cacheable": "^2.3.4",
