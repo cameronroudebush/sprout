@@ -1,6 +1,6 @@
 import 'package:collection/collection.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/account/widgets/account_dropdown.dart';
 import 'package:sprout/api/api.dart';
 import 'package:sprout/category/widgets/category_dropdown.dart';
@@ -10,6 +10,7 @@ import 'package:sprout/notification/notification_provider.dart';
 import 'package:sprout/shared/dialog/base_dialog.dart';
 import 'package:sprout/theme/helpers.dart';
 import 'package:sprout/transaction/transaction_rule_provider.dart';
+import 'package:sprout/transaction/widgets/website_icon.dart';
 
 /// A widget that displays the editing capabilities of a [TransactionRule]
 class TransactionRuleEdit extends ConsumerStatefulWidget {
@@ -35,6 +36,7 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
   bool _strict = false;
   bool _enabled = true;
   bool _isSubmitting = false;
+  late Future<List<String>?> _merchantUrlsFuture;
 
   /// Tracks whether the user has manually edited the priority field, so we
   /// don't overwrite their input once the rules provider finishes loading.
@@ -46,6 +48,7 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
   @override
   void initState() {
     super.initState();
+    _merchantUrlsFuture = _loadMerchantUrls();
 
     final rules = ref.read(transactionRulesProvider).value?.rules ?? [];
     final lastRuleOrder = rules.lastOrNull?.order;
@@ -77,6 +80,11 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
         setState(() {});
       }
     });
+  }
+
+  Future<List<String>?> _loadMerchantUrls() async {
+    final api = await ref.read(transactionRuleApiProvider.future);
+    return api.transactionRuleControllerGetMerchantUrls();
   }
 
   @override
@@ -263,6 +271,10 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
     } else if (_type == TransactionRuleTypeEnum.amount) {
       valueHelpText = "Amount rules match transactions with this exact amount.";
       valueHintText = "e.g., '25.50' to match transactions of exactly 25.50";
+    } else if (_type == TransactionRuleTypeEnum.merchantUrl) {
+      valueHelpText =
+          "Choose a merchant URL from existing transactions. URL rules match the exact URL.";
+      valueHintText = "Search merchant URLs";
     }
 
     return Form(
@@ -321,7 +333,11 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
                         const InputDecoration(border: OutlineInputBorder()),
                     items: TransactionRuleTypeEnum.values.map((type) {
                       return DropdownMenuItem(
-                          value: type, child: Text(type.value));
+                          value: type,
+                          child: Text(
+                              type == TransactionRuleTypeEnum.merchantUrl
+                                  ? "Merchant URL"
+                                  : type.value));
                     }).toList(),
                     onChanged: (newValue) {
                       if (newValue != null) {
@@ -332,7 +348,7 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
                         value == null ? "Please select a rule type" : null,
                   ),
                   Text(
-                    "Choose whether the rule should apply to the transaction's description or amount.",
+                    "Choose whether the rule should match the transaction's description, amount, or merchant URL.",
                     style: helpStyle,
                   ),
                 ],
@@ -343,27 +359,30 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
                 spacing: 4,
                 children: [
                   Text("Value", style: theme.textTheme.titleMedium),
-                  TextFormField(
-                    keyboardType: _type == TransactionRuleTypeEnum.amount
-                        ? const TextInputType.numberWithOptions(decimal: true)
-                        : TextInputType.text,
-                    controller: _valueController,
-                    decoration: InputDecoration(
-                        hintText: valueHintText,
-                        border: const OutlineInputBorder()),
-                    onFieldSubmitted: (value) => _submit(),
-                    onChanged: (value) => setState(() {}),
-                    validator: (value) {
-                      if (value == null || value.isEmpty)
-                        return "Please enter a value";
-                      if (_type == TransactionRuleTypeEnum.amount) {
-                        final parsed = double.tryParse(value);
-                        if (parsed == null)
-                          return "This value must be numerical";
-                      }
-                      return null;
-                    },
-                  ),
+                  if (_type == TransactionRuleTypeEnum.merchantUrl)
+                    _buildMerchantUrlDropdown(valueHintText)
+                  else
+                    TextFormField(
+                      keyboardType: _type == TransactionRuleTypeEnum.amount
+                          ? const TextInputType.numberWithOptions(decimal: true)
+                          : TextInputType.text,
+                      controller: _valueController,
+                      decoration: InputDecoration(
+                          hintText: valueHintText,
+                          border: const OutlineInputBorder()),
+                      onFieldSubmitted: (value) => _submit(),
+                      onChanged: (value) => setState(() {}),
+                      validator: (value) {
+                        if (value == null || value.isEmpty)
+                          return "Please enter a value";
+                        if (_type == TransactionRuleTypeEnum.amount) {
+                          final parsed = double.tryParse(value);
+                          if (parsed == null)
+                            return "This value must be numerical";
+                        }
+                        return null;
+                      },
+                    ),
                   Text(valueHelpText, style: helpStyle),
                 ],
               ),
@@ -426,17 +445,19 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
                         Text("Strict Match",
                             style: theme.textTheme.titleMedium),
                         Text(
-                            _type == TransactionRuleTypeEnum.amount
-                                ? "Amount rules always match exact values; this setting applies to description rules."
-                                : "Match the full description exactly instead of matching text it contains.",
+                            _type == TransactionRuleTypeEnum.description
+                                ? "Match the full description exactly instead of matching text it contains."
+                                : "Amount and merchant URL rules always match exact values; this setting applies to description rules.",
                             style: helpStyle),
                       ],
                     ),
                   ),
                   Switch(
-                      value: _strict,
-                      onChanged: (newValue) =>
-                          setState(() => _strict = newValue)),
+                    value: _strict,
+                    onChanged: _type == TransactionRuleTypeEnum.description
+                        ? (newValue) => setState(() => _strict = newValue)
+                        : null,
+                  ),
                 ],
               ),
               // Enabled status
@@ -463,6 +484,95 @@ class _TransactionRuleInfoState extends ConsumerState<TransactionRuleEdit> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildMerchantUrlDropdown(String hintText) {
+    return FutureBuilder<List<String>?>(
+      future: _merchantUrlsFuture,
+      builder: (context, snapshot) {
+        final options = [...?snapshot.data];
+        final currentValue = _valueController.text.trim();
+        if (currentValue.isNotEmpty && !options.contains(currentValue)) {
+          options.add(currentValue);
+        }
+        options.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        final theme = Theme.of(context);
+
+        return FormField<String>(
+          validator: (_) => _valueController.text.trim().isEmpty
+              ? "Please select or enter a merchant URL"
+              : null,
+          builder: (field) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownMenu<String>(
+                controller: _valueController,
+                initialSelection: currentValue.isEmpty ? null : currentValue,
+                label: const Text("Merchant URL"),
+                hintText: hintText,
+                leadingIcon: _buildClosedMerchantIcon(currentValue),
+                menuHeight: MediaQuery.of(context).size.height * .4,
+                expandedInsets: EdgeInsets.zero,
+                enableFilter: true,
+                requestFocusOnTap: true,
+                menuStyle: MenuStyle(
+                  backgroundColor: WidgetStatePropertyAll(
+                      theme.colorScheme.surfaceContainerHighest),
+                  surfaceTintColor:
+                      const WidgetStatePropertyAll(Colors.transparent),
+                ),
+                inputDecorationTheme: InputDecorationTheme(
+                  isDense: true,
+                  filled: true,
+                  fillColor: theme.colorScheme.surfaceContainerHighest,
+                  border: OutlineInputBorder(),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 32, minHeight: 0),
+                ),
+                dropdownMenuEntries: options
+                    .map((url) => DropdownMenuEntry<String>(
+                          value: url,
+                          label: url,
+                          leadingIcon: WebsiteIconWidget(url, size: 20),
+                        ))
+                    .toList(),
+                onSelected: (value) {
+                  if (value != null) {
+                    _valueController.text = value;
+                    field.didChange(value);
+                    setState(() {});
+                  }
+                },
+              ),
+              if (field.errorText != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, top: 4),
+                  child: Text(
+                    field.errorText!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildClosedMerchantIcon(String url) {
+    final icon = url.isEmpty
+        ? const Icon(Icons.language, size: 24)
+        : WebsiteIconWidget(url, size: 24);
+
+    return SizedBox.square(
+      dimension: 24,
+      child: FittedBox(fit: BoxFit.contain, child: icon),
     );
   }
 }

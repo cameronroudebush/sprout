@@ -1,7 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/account/account_provider.dart';
 import 'package:sprout/api/api.dart';
 import 'package:sprout/category/category_provider.dart';
@@ -9,6 +9,7 @@ import 'package:sprout/category/widgets/category_icon.dart';
 import 'package:sprout/routes/util/navigation_provider.dart';
 import 'package:sprout/shared/dialog/base_dialog.dart';
 import 'package:sprout/transaction/widgets/transaction_rule_edit.dart';
+import 'package:sprout/transaction/widgets/website_icon.dart';
 
 /// Renders a transaction rule in a modern, card-based format.
 class TransactionRuleRow extends ConsumerWidget {
@@ -89,8 +90,13 @@ class TransactionRuleRow extends ConsumerWidget {
   Widget _buildMatchText(
       WidgetRef ref, TextStyle? effectiveStyle, ThemeData theme) {
     final value = rule.value.replaceAll('|', ' OR ');
-    final String condition = rule.strict ? 'is' : 'contains';
-    final String type = rule.type.value;
+    final isExactMatch = rule.type == TransactionRuleTypeEnum.amount ||
+        rule.type == TransactionRuleTypeEnum.merchantUrl ||
+        rule.strict;
+    final String condition = isExactMatch ? 'is' : 'contains';
+    final String type = rule.type == TransactionRuleTypeEnum.merchantUrl
+        ? 'merchant URL'
+        : rule.type.value;
 
     final account = ref.watch(
       accountsProvider.select((state) => state.value?.accounts.firstWhereOrNull(
@@ -121,6 +127,14 @@ class TransactionRuleRow extends ConsumerWidget {
           ],
           TextSpan(
               text: '$type $condition ', style: theme.textTheme.labelMedium),
+          if (rule.type == TransactionRuleTypeEnum.merchantUrl)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: WebsiteIconWidget(rule.value, size: 16),
+              ),
+            ),
           TextSpan(
             text: '"$value"',
             style: theme.textTheme.labelMedium,

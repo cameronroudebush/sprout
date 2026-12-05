@@ -122,7 +122,7 @@ class _SpendingCompareChartState extends ConsumerState<SpendingCompareChart> {
           header: SproutChartHeader(
             title: widget.showFullTitle ? "Spending Comparison" : subheaderText,
             subheader: widget.showFullTitle
-                ? "${isMonthly ? 'Daily' : 'Monthly'} totals • $subheaderText"
+                ? "${isMonthly ? 'Daily' : 'Monthly'} • $subheaderText"
                 : null,
             right: Align(
               alignment: Alignment.centerRight,

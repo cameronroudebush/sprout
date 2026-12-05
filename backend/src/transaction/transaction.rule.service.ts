@@ -75,6 +75,8 @@ export class TransactionRuleService {
         } else if (rule.type === "amount") {
           const amountValue = parseFloat(rule.value);
           isMatch = transaction.amount === amountValue;
+        } else if (rule.type === "merchantUrl") {
+          isMatch = transaction.extra?.website?.trim() === rule.value;
         }
         if (isMatch && (!transaction.manuallyEdited || (transaction.manuallyEdited && force))) {
           transaction.category = rule.category;

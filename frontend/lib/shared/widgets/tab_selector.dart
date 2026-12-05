@@ -166,6 +166,9 @@ class SproutTabbedLayout<T extends Object> extends StatelessWidget {
   /// Extra scroll extent needed to bring content above the mobile tab overlay.
   static const double mobileNavigationScrollInset = 32;
 
+  /// Reserves page height for the taller mobile dropdown navigation panel.
+  static const double mobileDropdownNavigationContentInset = 48;
+
   final Widget child;
   final List<SproutTabOption<T>> tabs;
   final T selected;
@@ -174,6 +177,9 @@ class SproutTabbedLayout<T extends Object> extends StatelessWidget {
   final String dropdownTooltip;
   final String dropdownHeading;
   final IconData dropdownIcon;
+
+  /// Optional action displayed beside the mobile tab selector.
+  final Widget? mobileAction;
 
   const SproutTabbedLayout({
     super.key,
@@ -184,6 +190,7 @@ class SproutTabbedLayout<T extends Object> extends StatelessWidget {
     this.dropdownTooltip = 'Select tab',
     this.dropdownHeading = 'TABS',
     this.dropdownIcon = Icons.list_rounded,
+    this.mobileAction,
     this.mobileNavigationPadding = const EdgeInsets.symmetric(
       horizontal: 8,
       vertical: 4,
@@ -309,7 +316,17 @@ class SproutTabbedLayout<T extends Object> extends StatelessWidget {
           ),
           clipBehavior: Clip
               .antiAlias, // This forces the hover effect to respect the border radius
-          child: navigation,
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(child: navigation),
+              if (mobileAction != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: mobileAction!,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -320,7 +337,12 @@ class SproutTabbedLayout<T extends Object> extends StatelessWidget {
     return SproutLayoutBuilder(
       (isDesktop, context, constraints) => Stack(
         children: [
-          Positioned.fill(child: child),
+          Positioned.fill(
+            bottom: !isDesktop && tabs.length > 2
+                ? mobileDropdownNavigationContentInset
+                : 0,
+            child: child,
+          ),
           if (!isDesktop)
             Positioned(
               left: 0,

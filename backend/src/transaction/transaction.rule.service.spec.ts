@@ -200,6 +200,38 @@ describe("TransactionRuleService", () => {
       expect(amountRule.matches).toBe(1);
     });
 
+    it("should match transactions by exact merchant URL", async () => {
+      const merchantUrlRule = TransactionRule.fromPlain({
+        id: "r-merchant-url",
+        user,
+        enabled: true,
+        type: "merchantUrl",
+        value: "https://shop.example",
+        matches: 0,
+        category: TestEntities.category,
+      });
+      merchantUrlRule.update = vi.fn().mockResolvedValue(merchantUrlRule);
+
+      const txMatch = TestEntities.transaction;
+      txMatch.id = "tx-url-match";
+      txMatch.extra = { website: " https://shop.example " };
+      txMatch.update = vi.fn().mockResolvedValue(txMatch);
+      const txNonMatch = TestEntities.transaction;
+      txNonMatch.id = "tx-url-non-match";
+      txNonMatch.extra = { website: "https://other.example" };
+      txNonMatch.update = vi.fn().mockResolvedValue(txNonMatch);
+
+      vi.spyOn(TransactionRule, "find").mockResolvedValue([merchantUrlRule]);
+      vi.spyOn(Transaction, "find").mockResolvedValue([txMatch, txNonMatch]);
+
+      await service.applyRulesToTransactions(user);
+
+      expect(txMatch.update).toHaveBeenCalledOnce();
+      expect(txMatch.category).toEqual(TestEntities.category);
+      expect(txNonMatch.update).not.toHaveBeenCalled();
+      expect(merchantUrlRule.matches).toBe(1);
+    });
+
     it("should recalculate rule matches on repeated full runs", async () => {
       const rule = TransactionRule.fromPlain({
         id: "r-recalculate",

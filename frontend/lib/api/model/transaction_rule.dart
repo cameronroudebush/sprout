@@ -246,11 +246,13 @@ class TransactionRuleTypeEnum {
 
   static const description = TransactionRuleTypeEnum._(r'description');
   static const amount = TransactionRuleTypeEnum._(r'amount');
+  static const merchantUrl = TransactionRuleTypeEnum._(r'merchantUrl');
 
   /// List of all possible values in this [enum][TransactionRuleTypeEnum].
   static const values = <TransactionRuleTypeEnum>[
     description,
     amount,
+    merchantUrl,
   ];
 
   static TransactionRuleTypeEnum? fromJson(dynamic value) =>
@@ -298,6 +300,8 @@ class TransactionRuleTypeEnumTypeTransformer {
           return TransactionRuleTypeEnum.description;
         case r'amount':
           return TransactionRuleTypeEnum.amount;
+        case r'merchantUrl':
+          return TransactionRuleTypeEnum.merchantUrl;
         default:
           if (!allowNull) {
             throw ArgumentError('Unknown enum value to decode: $data');

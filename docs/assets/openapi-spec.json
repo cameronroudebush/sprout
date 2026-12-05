@@ -1476,6 +1476,41 @@
         "tags": ["Transaction Rule"]
       }
     },
+    "/transaction-rule/merchant-urls": {
+      "get": {
+        "description": "Retrieves distinct merchant URLs from the authenticated user's existing transactions.",
+        "operationId": "TransactionRuleController_getMerchantUrls",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Merchant URLs found successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required."
+          },
+          "429": {
+            "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get merchant URL options.",
+        "tags": ["Transaction Rule"]
+      }
+    },
     "/transaction-rule/{id}": {
       "delete": {
         "description": "Deletes a transaction rule by the given ID then runs a transaction update to re-categorize transactions.",
@@ -4669,7 +4704,7 @@
             "description": "The Id of the account related to this transaction rule for specific filtering."
           },
           "type": {
-            "enum": ["description", "amount"],
+            "enum": ["description", "amount", "merchantUrl"],
             "type": "string"
           },
           "value": {

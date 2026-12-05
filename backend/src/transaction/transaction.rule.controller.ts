@@ -4,6 +4,7 @@ import { EnabledGuard } from "@backend/config/guard/enabled.guard";
 import { CurrentUser } from "@backend/core/decorator/current-user.decorator";
 import { SSEEventType } from "@backend/sse/model/event.model";
 import { SSEService } from "@backend/sse/sse.service";
+import { Transaction } from "@backend/transaction/model/transaction.model";
 import { TransactionRule } from "@backend/transaction/model/transaction.rule.model";
 import { TransactionRuleService } from "@backend/transaction/transaction.rule.service";
 import { User } from "@backend/user/model/user.model";
@@ -43,6 +44,22 @@ export class TransactionRuleController {
   @ApiOkResponse({ description: "Transaction rules found successfully.", type: [TransactionRule] })
   async get(@CurrentUser() user: User) {
     return await TransactionRule.find({ where: { user: { id: user.id } }, order: { order: "ASC" }, relations: { category: { parentCategory: true } } });
+  }
+
+  @Get("merchant-urls")
+  @ApiOperation({
+    summary: "Get merchant URL options.",
+    description: "Retrieves distinct merchant URLs from the authenticated user's existing transactions.",
+  })
+  @ApiOkResponse({ description: "Merchant URLs found successfully.", type: String, isArray: true })
+  async getMerchantUrls(@CurrentUser() user: User): Promise<string[]> {
+    const transactions = await Transaction.find({
+      select: { extra: true },
+      where: { account: { user: { id: user.id } } },
+    });
+    return [...new Set(transactions.map((transaction) => transaction.extra?.website?.trim()).filter((website): website is string => !!website))].sort((a, b) =>
+      a.localeCompare(b),
+    );
   }
 
   @Delete(":id")
@@ -86,7 +103,8 @@ export class TransactionRuleController {
       else newRule.category = matchingCat;
     }
     // Validate type
-    if (newRule.type !== "amount" && newRule.type !== "description") throw new BadRequestException("Given type is not valid.");
+    if (newRule.type !== "amount" && newRule.type !== "description" && newRule.type !== "merchantUrl")
+      throw new BadRequestException("Given type is not valid.");
     newRule.value = newRule.value.trim();
     const updatedRule = await newRule.update();
 

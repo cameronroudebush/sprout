@@ -5,6 +5,7 @@ import { Category } from "@backend/category/model/category.model.js";
 import { SSEEventType } from "@backend/sse/model/event.model.js";
 import { SSEService } from "@backend/sse/sse.service.js";
 import { TestEntities } from "@backend/test/entities.js";
+import { Transaction } from "@backend/transaction/model/transaction.model.js";
 import { TransactionRule } from "@backend/transaction/model/transaction.rule.model.js";
 import { TransactionRuleType } from "@backend/transaction/model/transaction.rule.type.js";
 import { TransactionRuleController } from "@backend/transaction/transaction.rule.controller.js";
@@ -48,6 +49,27 @@ describe("TransactionRuleController", () => {
         relations: { category: { parentCategory: true } },
       });
       expect(res).toBe(rules);
+    });
+  });
+
+  describe("getMerchantUrls", () => {
+    it("should return distinct non-empty merchant URLs for the authenticated user", async () => {
+      const transactions = [
+        { extra: { website: "https://shop.example" } },
+        { extra: { website: " https://shop.example " } },
+        { extra: { website: "https://other.example" } },
+        { extra: { website: " " } },
+        { extra: undefined },
+      ] as Transaction[];
+      const findSpy = vi.spyOn(Transaction, "find").mockResolvedValue(transactions);
+
+      const urls = await controller.getMerchantUrls(user);
+
+      expect(findSpy).toHaveBeenCalledWith({
+        select: { extra: true },
+        where: { account: { user: { id: user.id } } },
+      });
+      expect(urls).toEqual(["https://other.example", "https://shop.example"]);
     });
   });
 
@@ -103,6 +125,20 @@ describe("TransactionRuleController", () => {
       });
 
       await expect(controller.edit(rule.id, user, updatePayload)).rejects.toThrow(BadRequestException);
+    });
+
+    it("should accept merchant URL rule type", async () => {
+      const rule = TestEntities.transactionRule;
+      vi.spyOn(TransactionRule, "findOne").mockResolvedValueOnce(rule).mockResolvedValueOnce(rule);
+      const updatePayload = TransactionRule.fromPlain({
+        type: TransactionRuleType.merchantUrl,
+        value: "https://shop.example",
+      });
+      updatePayload.update = vi.fn().mockResolvedValue(updatePayload);
+
+      await controller.edit(rule.id, user, updatePayload);
+
+      expect(transactionRuleService.applyRulesToTransactions).toHaveBeenCalledWith(user);
     });
 
     it("should update rule without reordering if order is unchanged or omitted", async () => {

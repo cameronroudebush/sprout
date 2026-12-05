@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sprout/auth/auth_provider.dart';
+import 'package:sprout/cash-flow/report_info/cash_flow_report_info_dictionary.dart';
 import 'package:sprout/notification/widgets/notification_bell.dart';
 import 'package:sprout/routes/reports.dart';
 import 'package:sprout/routes/settings.dart';
@@ -78,6 +79,11 @@ class SproutDesktopHeader extends ConsumerWidget {
     final uri = state?.uri ?? GoRouterState.of(context).uri;
     final pageTabs = _buildPageTabs(context, uri);
     final breadcrumbs = _getBreadcrumbs(ref, uri);
+    final requestedReport = uri.queryParameters['report'];
+    final reportType =
+        ReportsPage.desktopReportTabs.any((tab) => tab.value == requestedReport)
+            ? requestedReport!
+            : ReportsPage.desktopReportTabs.first.value;
 
     return SproutRouteWrapper(
       size: SproutRouteSize.large,
@@ -110,7 +116,10 @@ class SproutDesktopHeader extends ConsumerWidget {
                 alignment: Alignment.centerRight,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
                   children: [
+                    if (uri.path == '/reports')
+                      CashFlowReportHelpButton(reportType: reportType),
                     // Help link to documentation
                     InkWell(
                       onTap: SettingsPage.openDocumentation,
@@ -121,7 +130,7 @@ class SproutDesktopHeader extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 8),
                           child: Icon(
-                            Icons.help,
+                            Icons.library_books,
                             size: 28,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

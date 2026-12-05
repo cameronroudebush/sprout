@@ -5,6 +5,7 @@ import 'package:sprout/cash-flow/models/cash_flow_view.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_amortization.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_calendar.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_pie_chart.dart';
+import 'package:sprout/cash-flow/report_info/cash_flow_report_info_dictionary.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_sankey.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_selector.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_trend.dart';
@@ -96,6 +97,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       child: SproutTabbedLayout(
         tabs: tabs,
         selected: reportView,
+        mobileAction: CashFlowReportHelpButton(reportType: reportView),
         dropdownTooltip: 'Select report',
         dropdownHeading: 'Report Type',
         dropdownIcon: Icons.bar_chart_rounded,
@@ -174,36 +176,18 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         return CashFlowCalendarWidget(
           header: SproutChartHeader(
             title: 'Cash Flow for ${DateFormat.yMMM().format(now)}',
-            subheader:
-                'Daily net cash flow is shown by date; tap a day to view its transactions.',
           ),
         );
       case 'trend':
         return CashFlowTrendChart(
           barCount: isDesktop ? 10 : 6,
-          header: const SproutChartHeader(
-            title: 'Monthly Cash Flow',
-            subheader:
-                'Each month compares income and spending; the line shows net cash flow.',
-          ),
         );
       case 'debt':
-        return const CashFlowLoanAmortizationChart(
-          header: SproutChartHeader(
-            title: 'Loan Payoff Projections',
-            subheader:
-                'Payoff dates estimate when each balance reaches zero from recent history; monthly payment shows estimated amount paid.',
-          ),
-        );
+        return const CashFlowLoanAmortizationChart();
       case 'sankey':
         return CashFlowSankeyChart(
           selectedDate: selectedDate,
           view: currentView,
-          header: const SproutChartHeader(
-            title: 'Cash Flow Breakdown',
-            subheader:
-                'Band width shows amount; flows show income, spending, and resulting savings or deficit. Hover or tap for values.',
-          ),
         );
       case 'spending':
         return SpendingCompareChart(
@@ -220,14 +204,18 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           dateForCharts,
           view: currentView,
           legendPosition: SproutChartLegendPosition.left,
-          header: const SproutChartHeader(title: 'Expense Categories'),
+          header: const SproutChartHeader(
+            title: 'Expense Categories',
+          ),
         );
         final cashFlowChart = CashFlowPieChart(
           dateForCharts,
           view: currentView,
           showSubheader: true,
           legendPosition: SproutChartLegendPosition.none,
-          header: const SproutChartHeader(title: 'Cash Flow'),
+          header: const SproutChartHeader(
+            title: 'Cash Flow',
+          ),
         );
 
         return isDesktop
