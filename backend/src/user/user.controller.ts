@@ -1,4 +1,5 @@
 import { AuthGuard } from "@backend/auth/guard/auth.guard";
+import { AdminGuard } from "@backend/auth/guard/admin.guard";
 import { Configuration } from "@backend/config/core";
 import { EnabledGuard } from "@backend/config/guard/enabled.guard";
 import { CurrentUser } from "@backend/core/decorator/current-user.decorator";
@@ -12,7 +13,21 @@ import { DevicePlatform } from "@backend/user/model/user.device.type";
 import { User } from "@backend/user/model/user.model";
 import { UserSetupContext } from "@backend/user/model/user.setup.context.model";
 import { UserService } from "@backend/user/user.service";
-import { BadRequestException, Body, Controller, Delete, Get, Logger, NotFoundException, Param, Patch, Post, Req, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Logger,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Req,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from "@nestjs/swagger";
 import { FindOptionsWhere } from "typeorm";
 
@@ -61,7 +76,8 @@ export class UserController {
     description: "Returns the new API key once. It cannot be retrieved again.",
   })
   @ApiCreatedResponse({ description: "New API key. Store it securely; it will not be shown again.", type: String })
-  @AuthGuard.attach()
+  @Header("Cache-Control", "no-store")
+  @AuthGuard.attachSessionOnly()
   @EnabledGuard.attachDemoMode()
   async rotateApiKey(@CurrentUser() user: User): Promise<string> {
     return await user.rotateApiKey();
@@ -96,12 +112,11 @@ export class UserController {
     description: "Permanently deletes a specific user and safely unlinks their remote financial connections. Requires admin privileges.",
   })
   @ApiOkResponse({ description: "User deleted successfully." })
-  @ApiUnauthorizedResponse({ description: "User is not authenticated or lacks admin privileges." })
+  @ApiUnauthorizedResponse({ description: "User is not authenticated." })
   @ApiNotFoundResponse({ description: "User with the specified Id not found." })
-  @AuthGuard.attach()
+  @AdminGuard.attach()
   @EnabledGuard.attachDemoMode()
   async deleteById(@CurrentUser() currentUser: User, @Param("id") id: string) {
-    if (!currentUser.admin) throw new UnauthorizedException("You must be an admin to perform this capability.");
     if (currentUser.id === id) throw new BadRequestException("You cannot delete the admin user.");
     const targetUser = await User.findOne({ where: { id: id } });
     if (!targetUser) throw new NotFoundException(`User with ID ${id} not found.`);

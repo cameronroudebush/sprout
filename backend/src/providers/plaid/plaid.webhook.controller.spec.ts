@@ -8,7 +8,7 @@ import { PlaidProviderService } from "@backend/providers/plaid/plaid.provider.se
 import { PlaidWebhookController } from "@backend/providers/plaid/plaid.webhook.controller.js";
 import { Configuration } from "@backend/config/core.js";
 import { TestEntities } from "@backend/test/entities.js";
-import { BadRequestException, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException } from "@nestjs/common";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { Mocked } from "vitest";
@@ -83,19 +83,12 @@ describe("PlaidWebhookController", () => {
   });
 
   describe("migrateWebhookUrls", () => {
-    it("should throw UnauthorizedException if user is not admin", async () => {
-      const nonAdminUser = TestEntities.user; // admin: false
-      await expect(controller.migrateWebhookUrls(nonAdminUser, "https://new-url.com")).rejects.toThrow(UnauthorizedException);
-    });
-
     it("should throw BadRequestException if baseUrl is invalid", async () => {
-      const adminUser = TestEntities.adminUser;
-      await expect(controller.migrateWebhookUrls(adminUser, "invalid-url")).rejects.toThrow(BadRequestException);
+      await expect(controller.migrateWebhookUrls("invalid-url")).rejects.toThrow(BadRequestException);
     });
 
     it("should call updateAllItemWebhooks and return migration result when admin", async () => {
-      const adminUser = TestEntities.adminUser;
-      const res = await controller.migrateWebhookUrls(adminUser, "https://new-url.com///");
+      const res = await controller.migrateWebhookUrls("https://new-url.com///");
 
       expect(plaidProvider.updateAllItemWebhooks).toHaveBeenCalledWith("https://new-url.com");
       expect(res.message).toBe("Webhook migration sequence complete.");

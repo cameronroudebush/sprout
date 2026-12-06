@@ -127,7 +127,18 @@ describe("AuthGuard", () => {
 
       await expect(guard.canActivate(mockContext)).resolves.toBe(true);
       expect(request.user).toBe(user);
+      expect(request.authMethod).toBe("api-key");
       expect(User.findByApiKey).toHaveBeenCalledWith("sprout_test-key");
+    });
+
+    it("should reject API keys on session-only endpoints", async () => {
+      const request = { headers: { "x-api-key": "sprout_test-key" } };
+      const { guard, User } = await setRequest(request);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(Object.create(User.prototype));
+      reflector.get.mockReturnValue(true);
+
+      await expect(guard.canActivate(mockContext)).rejects.toThrow("API keys cannot access this endpoint.");
+      expect(User.findByApiKey).not.toHaveBeenCalled();
     });
 
     it("should not accept API keys from Authorization Bearer", async () => {
@@ -152,7 +163,7 @@ describe("AuthGuard", () => {
       const request = { headers: { "x-api-key": "sprout_invalid" } };
       const { guard, User } = await setRequest(request);
       vi.spyOn(User, "findByApiKey").mockResolvedValue(null);
-      reflector.get.mockReturnValue(true);
+      reflector.get.mockImplementation((key) => key === "allow_anon");
 
       await expect(guard.canActivate(mockContext)).resolves.toBe(true);
       expect(request.user).toBeNull();
@@ -176,6 +187,11 @@ describe("AuthGuard", () => {
     it("should return valid decorator compositions for attachOptional", async () => {
       const { AuthGuard } = await import("./auth.guard.js");
       expect(AuthGuard.attachOptional()).toBeDefined();
+    });
+
+    it("should return a valid decorator composition for attachSessionOnly", async () => {
+      const { AuthGuard } = await import("./auth.guard.js");
+      expect(AuthGuard.attachSessionOnly()).toBeDefined();
     });
   });
 });

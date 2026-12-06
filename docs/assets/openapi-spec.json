@@ -47,9 +47,6 @@
         "security": [
           {
             "cookieAuth": []
-          },
-          {
-            "api-key": []
           }
         ],
         "summary": "Get database backup details.",
@@ -256,9 +253,6 @@
         "security": [
           {
             "cookieAuth": []
-          },
-          {
-            "api-key": []
           }
         ],
         "summary": "Rotate current user's API key.",
@@ -284,7 +278,10 @@
             "description": "User deleted successfully."
           },
           "401": {
-            "description": "Authentication is required.\n\nUser is not authenticated or lacks admin privileges."
+            "description": "Authentication is required.\n\nUser is not authenticated."
+          },
+          "403": {
+            "description": "Admin privileges required."
           },
           "404": {
             "description": "User with the specified Id not found."
@@ -296,9 +293,6 @@
         "security": [
           {
             "cookieAuth": []
-          },
-          {
-            "api-key": []
           }
         ],
         "summary": "Delete user by ID.",
@@ -998,6 +992,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "Admin privileges required."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1005,9 +1002,6 @@
         "security": [
           {
             "cookieAuth": []
-          },
-          {
-            "api-key": []
           }
         ],
         "summary": "Bulk update all registered Plaid webhooks",

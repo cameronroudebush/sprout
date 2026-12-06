@@ -1,28 +1,13 @@
-import { AuthGuard } from "@backend/auth/guard/auth.guard";
+import { AdminGuard } from "@backend/auth/guard/admin.guard";
 import { Configuration } from "@backend/config/core";
 import { EnabledGuard } from "@backend/config/guard/enabled.guard";
-import { CurrentUser } from "@backend/core/decorator/current-user.decorator";
 import { ProviderCredentialsMode } from "@backend/providers/base/model/provider.credential.type";
 import { ProviderSyncService } from "@backend/providers/base/sync.service";
 import { SyncTriggerType } from "@backend/providers/model/sync.type";
 import { PlaidInstitutionAsset } from "@backend/providers/plaid/model/plaid.institution.asset";
 import { formatPlaidError } from "@backend/providers/plaid/plaid.error.js";
 import { PlaidProviderService } from "@backend/providers/plaid/plaid.provider.service";
-import { User } from "@backend/user/model/user.model";
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Headers,
-  HttpCode,
-  HttpStatus,
-  Logger,
-  Post,
-  Put,
-  type RawBodyRequest,
-  Req,
-  UnauthorizedException,
-} from "@nestjs/common";
+import { BadRequestException, Body, Controller, Headers, HttpCode, HttpStatus, Logger, Post, Put, type RawBodyRequest, Req } from "@nestjs/common";
 import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import crypto from "crypto";
 import { Request } from "express";
@@ -89,10 +74,9 @@ export class PlaidWebhookController {
       required: ["baseUrl"],
     },
   })
-  @AuthGuard.attach()
+  @AdminGuard.attach()
   @EnabledGuard.attachDemoMode()
-  async migrateWebhookUrls(@CurrentUser() user: User, @Body("baseUrl") baseUrl: string) {
-    if (!user.admin) throw new UnauthorizedException("You must be an admin to perform this capability.");
+  async migrateWebhookUrls(@Body("baseUrl") baseUrl: string) {
     if (!baseUrl || !baseUrl.startsWith("http")) throw new BadRequestException("A valid base URL starting with http/https is required.");
     // Strips trailing slashes cleanly if provided to prevent double-slashes in the service map
     const sanitizedBaseUrl = baseUrl.replace(/\/+$/, "");

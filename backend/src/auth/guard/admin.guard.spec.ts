@@ -36,6 +36,16 @@ describe("AdminGuard", () => {
       expect(guard.canActivate(context)).toBe(true);
     });
 
+    it("should reject API-key-authenticated admin users", () => {
+      const context = {
+        switchToHttp: () => ({
+          getRequest: () => ({ user: TestEntities.adminUser, authMethod: "api-key" }),
+        }),
+      } as any;
+
+      expect(() => guard.canActivate(context)).toThrow("API keys cannot access admin endpoints.");
+    });
+
     it("should throw ForbiddenException when user is not present", () => {
       const context = createMockContext(null);
       expect(() => guard.canActivate(context)).toThrow(ForbiddenException);

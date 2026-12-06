@@ -10,12 +10,13 @@ export class AdminGuard implements CanActivate {
    * Usage: @AdminGuard.attach()
    */
   static attach() {
-    return applyDecorators(AuthGuard.attach(), ApiForbiddenResponse({ description: "Admin privileges required." }), UseGuards(AdminGuard));
+    return applyDecorators(AuthGuard.attachSessionOnly(), ApiForbiddenResponse({ description: "Admin privileges required." }), UseGuards(AdminGuard));
   }
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
+    if (request.authMethod === "api-key") throw new ForbiddenException("API keys cannot access admin endpoints.");
     // Verify user exists and user.admin is true
     if (user && user instanceof User && user.admin === true) return true;
     throw new ForbiddenException("You do not have administrative privileges to access this resource.");

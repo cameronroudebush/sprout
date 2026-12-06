@@ -152,12 +152,6 @@ describe("UserController", () => {
   });
 
   describe("deleteById", () => {
-    it("should throw UnauthorizedException if current user is not admin", async () => {
-      user.admin = false;
-
-      await expect(controller.deleteById(user, "user-2")).rejects.toThrow(UnauthorizedException);
-    });
-
     it("should throw BadRequestException if admin tries deleting themselves", async () => {
       const adminUser = TestEntities.user;
       adminUser.admin = true;

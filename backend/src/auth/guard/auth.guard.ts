@@ -2,13 +2,14 @@ import { LocalStrategyName } from "@backend/auth/strategy/local.strategy";
 import { OIDCStrategyName } from "@backend/auth/strategy/oidc.strategy";
 import { Configuration } from "@backend/config/core";
 import { User } from "@backend/user/model/user.model";
-import { applyDecorators, ExecutionContext, Injectable, SetMetadata, UnauthorizedException, UseGuards } from "@nestjs/common";
+import { applyDecorators, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AuthGuard as PassportAuthGuard } from "@nestjs/passport";
 import { ApiSecurity, ApiUnauthorizedResponse } from "@nestjs/swagger";
 
 /** Metadata key that we track if endpoints may allow anonymous usage. */
 const ALLOW_ANON_KEY = "allow_anon";
+const SESSION_ONLY_KEY = "session_only";
 
 /**
  * Helper to determine which strategies to enable based on environment.
@@ -31,7 +32,12 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
     const apiKey = request.headers["x-api-key"];
 
     if (typeof apiKey === "string" && apiKey.length > 0) {
+      if (this.reflector.get<boolean>(SESSION_ONLY_KEY, context.getHandler())) {
+        throw new ForbiddenException("API keys cannot access this endpoint.");
+      }
+
       const user = await User.findByApiKey(apiKey);
+      if (user) request.authMethod = "api-key";
       request.user = this.handleRequest(user ? null : new UnauthorizedException(), user, null, context);
       return true;
     }
@@ -55,6 +61,16 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
       SetMetadata(ALLOW_ANON_KEY, true), // Mark route as allowing failure
       ApiSecurity("cookieAuth"),
       ApiSecurity("api-key"),
+      UseGuards(AuthGuard),
+    );
+  }
+
+  /** Requires an interactive session cookie; API keys are not accepted. */
+  static attachSessionOnly() {
+    return applyDecorators(
+      ApiUnauthorizedResponse({ description: "Authentication is required." }),
+      ApiSecurity("cookieAuth"),
+      SetMetadata(SESSION_ONLY_KEY, true),
       UseGuards(AuthGuard),
     );
   }
