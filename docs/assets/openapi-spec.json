@@ -3381,7 +3381,7 @@
     },
     "/auth/logout": {
       "post": {
-        "description": "Clears the session cookies any authentication that has happened.",
+        "description": "Revokes the current session and clears its cookies.",
         "operationId": "AuthController_logout",
         "parameters": [],
         "responses": {
@@ -3392,6 +3392,14 @@
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
+          }
+        ],
         "summary": "Logout the user",
         "tags": ["Auth"]
       }

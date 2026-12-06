@@ -3,8 +3,10 @@ import { OIDCTokens } from "@backend/auth/model/oidc.tokens";
 import { Configuration } from "@backend/config/core";
 import { User } from "@backend/user/model/user.model";
 import { HttpService } from "@nestjs/axios";
-import { HttpException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { CACHE_MANAGER, Cache } from "@nestjs/cache-manager";
+import { HttpException, Inject, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { isAxiosError } from "axios";
+import { createHash } from "crypto";
 import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { firstValueFrom } from "rxjs";
@@ -13,7 +15,14 @@ import { UsernamePasswordLoginRequest } from "./model/api/login.request.dto";
 /** JWT object content that will be included when we create the JWT's in local authentication mode. */
 export type LocalJWTContent = { username: string };
 
-/** This service is used to validate login requests */
+/** Authentication tokens attached to a request after successful validation. */
+export type AuthSessionContext = {
+  idToken: string;
+  expiresAt: number;
+  refreshTokens: string[];
+};
+
+/** Handles authentication, redirect validation, and session token management. */
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger("service:auth");
@@ -29,7 +38,10 @@ export class AuthService {
   /** Promises that control tracking OIDC refresh requests by refresh token */
   private readonly refreshPromises = new Map<string, Promise<OIDCTokens>>();
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
 
   /** Returns the cookie value for the given cookie */
   getCookie(cookie: "id" | "access" | "refresh", request: Request) {
@@ -45,6 +57,30 @@ export class AuthService {
     res.clearCookie(AuthService.refreshCookie);
   }
 
+  /** Rejects tokens whose SHA-256 fingerprints are present in the revocation cache. */
+  async assertSessionTokenActive(token: string) {
+    if (await this.cacheManager.get(this.getRevokedTokenKey(token))) {
+      throw new UnauthorizedException("Session has been revoked.");
+    }
+  }
+
+  /** Revokes the current ID token until expiry and blocks its associated refresh tokens. */
+  async revokeSession(session: AuthSessionContext) {
+    const tokenTtl = Math.ceil(session.expiresAt * 1000 - Date.now());
+    if (tokenTtl > 0) await this.cacheManager.set(this.getRevokedTokenKey(session.idToken), true, tokenTtl);
+
+    // Refresh tokens may be opaque and have no locally-known expiration. Keep their hashes
+    // revoked so an old ID token cannot use refresh to recreate the logged-out session.
+    for (const refreshToken of new Set(session.refreshTokens.filter(Boolean))) {
+      await this.cacheManager.set(this.getRevokedTokenKey(refreshToken), true);
+    }
+  }
+
+  private getRevokedTokenKey(token: string) {
+    const fingerprint = createHash("sha256").update(token).digest("hex");
+    return `auth:revoked:${fingerprint}`;
+  }
+
   /** Sets tokens into the cookies based on what tokens you can provide */
   setCookieTokens(res: Response, idToken: string, accessToken?: string, refreshToken?: string) {
     const secure = !Configuration.isDevBuild;
@@ -58,7 +94,7 @@ export class AuthService {
   async login(loginRequest: UsernamePasswordLoginRequest) {
     const matchingUser = await User.findOne({ where: { username: loginRequest.username } });
     if (matchingUser == null || !matchingUser.password) throw new UnauthorizedException("Login failed");
-    const passwordMatches = matchingUser.verifyPassword(loginRequest.password);
+    const passwordMatches = await matchingUser.verifyPassword(loginRequest.password);
     if (!passwordMatches) throw new UnauthorizedException("Login failed");
     else return { user: matchingUser, jwt: this.generateJWT(matchingUser) };
   }
@@ -95,24 +131,29 @@ export class AuthService {
   }
 
   /**
-   * Helper to validate that the target URL is safe to redirect to.
-   * It must be either:
-   * 1. A relative URL (starts with /)
-   * 2. The same origin as the public URL
-   * 3. The allowed mobile scheme
+   * Accepts same-origin relative paths (not protocol-relative URLs), absolute URLs
+   * with the same scheme, host, and port as `publicUrl`, or the exact mobile callback.
    */
   isValidRedirectUrl(targetUrl: string, publicUrl: string): boolean {
     if (!targetUrl) return false;
-    // Allow internal relative paths
-    if (targetUrl.startsWith("/")) return true;
-    // Allow specific mobile scheme
-    if (targetUrl.startsWith(AuthService.ALLOWED_MOBILE_SCHEME)) return true;
 
     try {
-      const target = new URL(targetUrl);
       const source = new URL(publicUrl);
-      return target.hostname === source.hostname;
-    } catch (e) {
+
+      // Allow same-origin app paths, but reject protocol-relative URLs such as //evil.example.
+      if (targetUrl.startsWith("/")) {
+        if (targetUrl.startsWith("//")) return false;
+        return new URL(targetUrl, source).origin === source.origin;
+      }
+
+      const target = new URL(targetUrl);
+      if (target.protocol === `${AuthService.ALLOWED_MOBILE_SCHEME}:` && target.hostname === "callback") {
+        return true;
+      }
+
+      // origin includes scheme and port; hostname-only checks can expose host cookies on another port.
+      return target.origin === source.origin;
+    } catch {
       // Invalid URL format
       return false;
     }
@@ -125,8 +166,8 @@ export class AuthService {
 
   /**
    * This function is used to attempt to refresh our ID token from our OIDC provider
-   *  based on the given refresh token. If it fails to refresh, it will throw an exception. If
-   *  it refreshes successfully, we'll add them to the cookies.
+   * based on the given refresh token. Revoked refresh tokens are rejected. If refresh
+   * succeeds, the new tokens are added to the cookies when a response is provided.
    */
   async performOIDCRefresh(req: Request, res?: Response) {
     const { issuer, authHeader } = Configuration.server.auth.oidc;
@@ -135,12 +176,14 @@ export class AuthService {
       this.logger.debug("Failing to refresh token because no refresh token was found in cookies.");
       throw new UnauthorizedException("Session expired and no refresh token available.");
     }
+    await this.assertSessionTokenActive(refreshToken);
 
     // Check if there is already an active refresh happening for THIS specific token
     const existingPromise = this.refreshPromises.get(refreshToken);
     if (existingPromise) {
       this.logger.debug(`Joining existing refresh promise for token.`);
       const tokens = await existingPromise;
+      await this.assertSessionTokenActive(refreshToken);
       if (res) this.setCookieTokens(res, tokens.idToken, tokens.accessToken, tokens.refreshToken);
       return tokens;
     }
@@ -165,6 +208,7 @@ export class AuthService {
         if (response.status !== 200) throw new HttpException(response.statusText, response.status);
 
         const { access_token, refresh_token, id_token } = response.data;
+        await this.assertSessionTokenActive(refreshToken);
         // Set our cookie content, if response is given
         if (res) this.setCookieTokens(res, id_token, access_token, refresh_token);
         return new OIDCTokens(id_token, access_token, refresh_token);

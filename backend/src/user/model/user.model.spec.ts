@@ -34,14 +34,14 @@ describe("User model", () => {
   });
 
   describe("password methods", () => {
-    it("should hash password and verify matching password", () => {
+    it("should hash password and verify matching password", async () => {
       const plain = "Secret123";
-      const hashed = User.hashPassword(plain);
+      const hashed = await User.hashPassword(plain);
       const user = new User("johndoe", "john@sprout.local", "John", "Doe", false, TestEntities.userConfig);
       user.password = hashed;
 
-      expect(user.verifyPassword(plain)).toBe(true);
-      expect(user.verifyPassword("WrongPassword")).toBe(false);
+      await expect(user.verifyPassword(plain)).resolves.toBe(true);
+      await expect(user.verifyPassword("WrongPassword")).resolves.toBe(false);
     });
 
     it("should validate password requirements", async () => {

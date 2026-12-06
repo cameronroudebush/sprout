@@ -12,6 +12,7 @@ import { HttpService } from "@nestjs/axios";
 import { Cache } from "@nestjs/cache-manager";
 import { HttpException, UnauthorizedException } from "@nestjs/common";
 import { Request } from "express";
+import jwt from "jsonwebtoken";
 import { of, throwError } from "rxjs";
 import { Mocked } from "vitest";
 
@@ -33,6 +34,7 @@ describe("OIDCStrategy", () => {
     authService = {
       performOIDCRefresh: vi.fn(),
       getCookie: vi.fn(),
+      assertSessionTokenActive: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     cacheManager = {
@@ -42,12 +44,14 @@ describe("OIDCStrategy", () => {
 
     mockRequest = {
       res: {},
+      cookies: { id: "signed-id-token" },
     };
 
     tokenPayload = {
       issuer: "https://identity.provider.local",
       authorizedParty: "app-client-id",
       sub: "user-uuid",
+      exp: Math.floor(Date.now() / 1000) + 3600,
     };
 
     strategy = new OIDCStrategy(httpService, authService, cacheManager);
@@ -66,6 +70,13 @@ describe("OIDCStrategy", () => {
   });
 
   describe("validate", () => {
+    it("should reject requests without an ID token cookie", async () => {
+      mockRequest.cookies.id = undefined;
+
+      await expect(strategy.validate(mockRequest as Request, tokenPayload)).rejects.toThrow(UnauthorizedException);
+      expect(authService.assertSessionTokenActive).not.toHaveBeenCalled();
+    });
+
     it("should execute standard profiling validation, retrieve user info via cookie token path, and complete login flow", async () => {
       const mockProfileIntrospect = {
         issuer: "https://identity.provider.local",
@@ -92,6 +103,17 @@ describe("OIDCStrategy", () => {
       expect(cacheManager.get).toHaveBeenCalledWith("oidc_user_valid-cookie-access-token");
       expect(mockRequest.setupUser).toBeInstanceOf(UserSetupContext);
       expect(result).toBe(mockDbUser);
+    });
+
+    it("should reject an ID token without a valid expiration", async () => {
+      const { exp: _exp, ...payloadWithoutExp } = tokenPayload;
+
+      await expect(strategy.validate(mockRequest as Request, payloadWithoutExp)).rejects.toThrow("ID token has no valid expiration.");
+      expect(OIDCIDTokenIntrospectionResult.fromPlain).not.toHaveBeenCalled();
+    });
+
+    it("should reject an ID token whose expiration is not numeric", async () => {
+      await expect(strategy.validate(mockRequest as Request, { ...tokenPayload, exp: "tomorrow" })).rejects.toThrow("ID token has no valid expiration.");
     });
 
     it("should synchronize names from the OIDC profile for an existing user", async () => {
@@ -246,7 +268,10 @@ describe("OIDCStrategy", () => {
       } as any;
       vi.spyOn(OIDCIDTokenIntrospectionResult, "fromPlain").mockReturnValue(mockProfileIntrospect);
 
-      authService.performOIDCRefresh.mockResolvedValue(OIDCTokens.fromPlain({ accessToken: "freshly-minted-token" }));
+      const refreshedIdToken = jwt.sign({ exp: Math.floor(Date.now() / 1000) + 3600 }, "test-secret");
+      authService.performOIDCRefresh.mockResolvedValue(
+        OIDCTokens.fromPlain({ idToken: refreshedIdToken, accessToken: "freshly-minted-token", refreshToken: "freshly-minted-refresh-token" }),
+      );
       cacheManager.get.mockResolvedValue({
         sub: "user-uuid",
         preferred_username: "john_doe",
@@ -260,7 +285,39 @@ describe("OIDCStrategy", () => {
 
       expect(authService.performOIDCRefresh).toHaveBeenCalledWith(mockRequest, mockRequest.res);
       expect(cacheManager.get).toHaveBeenCalledWith("oidc_user_freshly-minted-token");
+      expect(mockRequest.authSession.idToken).toBe(refreshedIdToken);
+      expect(mockRequest.authSession.refreshTokens).toContain("freshly-minted-refresh-token");
       expect(result).toBe(mockDbUser);
+    });
+
+    it("should reject an expired ID token returned by the refresh endpoint", async () => {
+      const mockProfileIntrospect = {
+        issuer: "https://identity.provider.local",
+        authorizedParty: "app-client-id",
+        isExpired: true,
+        checkIssuedState: vi.fn(),
+      } as any;
+      vi.spyOn(OIDCIDTokenIntrospectionResult, "fromPlain").mockReturnValue(mockProfileIntrospect);
+
+      const expiredIdToken = jwt.sign({ exp: Math.floor(Date.now() / 1000) - 60 }, "test-secret");
+      authService.performOIDCRefresh.mockResolvedValue(OIDCTokens.fromPlain({ idToken: expiredIdToken, accessToken: "fresh-access-token" }));
+
+      await expect(strategy.validate(mockRequest as Request, tokenPayload)).rejects.toThrow(new UnauthorizedException("Session expired."));
+      expect(cacheManager.get).not.toHaveBeenCalled();
+    });
+
+    it("should reject a refreshed ID token that cannot be decoded", async () => {
+      const mockProfileIntrospect = {
+        issuer: "https://identity.provider.local",
+        authorizedParty: "app-client-id",
+        isExpired: true,
+        checkIssuedState: vi.fn(),
+      } as any;
+      vi.spyOn(OIDCIDTokenIntrospectionResult, "fromPlain").mockReturnValue(mockProfileIntrospect);
+      authService.performOIDCRefresh.mockResolvedValue(OIDCTokens.fromPlain({ idToken: "not-a-jwt", accessToken: "fresh-access-token" }));
+
+      await expect(strategy.validate(mockRequest as Request, tokenPayload)).rejects.toThrow(new UnauthorizedException("Session expired."));
+      expect(cacheManager.get).not.toHaveBeenCalled();
     });
 
     it("should throw UnauthorizedException if refresh process triggers an unexpected downstream internal failure", async () => {

@@ -1,4 +1,4 @@
-import { AuthService } from "@backend/auth/auth.service";
+import { AuthService, AuthSessionContext } from "@backend/auth/auth.service";
 import { OIDCIDTokenIntrospectionResult } from "@backend/auth/model/oidc.introspection";
 import { extractIdToken } from "@backend/auth/strategy/auth.extractor";
 import { Configuration } from "@backend/config/core";
@@ -10,6 +10,7 @@ import { HttpException, Inject, Injectable, Logger, UnauthorizedException } from
 import { PassportStrategy } from "@nestjs/passport";
 import { isAxiosError } from "axios";
 import { Request } from "express";
+import jwt from "jsonwebtoken";
 import { passportJwtSecret } from "jwks-rsa";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { firstValueFrom } from "rxjs";
@@ -55,9 +56,22 @@ export class OIDCStrategy extends PassportStrategy(Strategy, "oidc") {
     });
   }
 
+  /** Validates the ID token, refreshes expired sessions, and attaches revocation context. */
   async validate(req: Request, data: any) {
+    const idToken = extractIdToken(req);
+    if (!idToken) throw new UnauthorizedException();
+    await this.authService.assertSessionTokenActive(idToken);
+
+    if (typeof data?.exp !== "number" || !Number.isFinite(data.exp)) {
+      throw new UnauthorizedException("ID token has no valid expiration.");
+    }
+
     const profileIntrospect = OIDCIDTokenIntrospectionResult.fromPlain(data);
     let profileData: ProfileData | undefined;
+    let sessionIdToken = idToken;
+    let sessionExpiresAt = data.exp as number;
+    const incomingRefreshToken = this.authService.getCookie("refresh", req);
+    const refreshTokens = typeof incomingRefreshToken === "string" && incomingRefreshToken ? [incomingRefreshToken] : [];
 
     // Perform some security validation
     profileIntrospect.checkIssuedState();
@@ -67,6 +81,9 @@ export class OIDCStrategy extends PassportStrategy(Strategy, "oidc") {
       this.logger.debug(`Token expired or inactive for request, attempting refresh.`);
       try {
         const tokens = await this.authService.performOIDCRefresh(req, req.res);
+        sessionIdToken = tokens.idToken;
+        sessionExpiresAt = this.getTokenExpiration(tokens.idToken);
+        if (typeof tokens.refreshToken === "string" && tokens.refreshToken) refreshTokens.push(tokens.refreshToken);
         // Update profileData with the new token's claims so the current request succeeds
         profileData = await this.getUserInfo(tokens.accessToken);
         this.logger.debug(`Token refreshed successfully.`);
@@ -83,6 +100,12 @@ export class OIDCStrategy extends PassportStrategy(Strategy, "oidc") {
     const idTokenSubject = profileIntrospect.subject ?? data.sub;
     if (profileData && (!idTokenSubject || profileData.sub !== idTokenSubject))
       throw new UnauthorizedException("User info subject does not match ID token subject.");
+
+    (req as Request & { authSession?: AuthSessionContext }).authSession = {
+      idToken: sessionIdToken,
+      expiresAt: sessionExpiresAt,
+      refreshTokens,
+    };
 
     // Make sure we have the user info
     if (!profileData?.preferred_username) throw new UnauthorizedException("Could not determine username from token.");
@@ -111,6 +134,16 @@ export class OIDCStrategy extends PassportStrategy(Strategy, "oidc") {
       this.logger.debug("Updated first and last name from OIDC profile.");
     }
     return user;
+  }
+
+  /** Returns a finite future `exp` from a newly issued ID token, or rejects it. */
+  private getTokenExpiration(token: string) {
+    const decoded = jwt.decode(token);
+    const expiresAt = typeof decoded === "object" && decoded !== null ? decoded.exp : undefined;
+    if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= Date.now() / 1000) {
+      throw new UnauthorizedException("Refreshed ID token has no valid expiration.");
+    }
+    return expiresAt;
   }
 
   /**

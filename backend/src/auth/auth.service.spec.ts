@@ -2,9 +2,11 @@ import { UsernamePasswordLoginRequest } from "@backend/auth/model/api/login.requ
 import { OIDCTokens } from "@backend/auth/model/oidc.tokens";
 import { User } from "@backend/user/model/user.model";
 import { HttpService } from "@nestjs/axios";
+import { CACHE_MANAGER, Cache } from "@nestjs/cache-manager";
 import { HttpException, Logger, UnauthorizedException } from "@nestjs/common";
 import { Test, TestingModule } from "@nestjs/testing";
 import { Request, Response } from "express";
+import { createHash } from "crypto";
 import jwt from "jsonwebtoken";
 import { of, throwError } from "rxjs";
 import { Mock, Mocked } from "vitest";
@@ -33,6 +35,7 @@ vi.mock("@backend/user/model/user.model");
 describe("AuthService", () => {
   let service: AuthService;
   let httpService: Mocked<HttpService>;
+  let cacheManager: Mocked<Cache>;
 
   const mockResponse = () => {
     const res = {} as Partial<Response>;
@@ -52,13 +55,15 @@ describe("AuthService", () => {
 
   beforeEach(async () => {
     const mockHttpService = { post: vi.fn() };
+    const mockCacheManager = { get: vi.fn().mockResolvedValue(undefined), set: vi.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AuthService, { provide: HttpService, useValue: mockHttpService }],
+      providers: [AuthService, { provide: HttpService, useValue: mockHttpService }, { provide: CACHE_MANAGER, useValue: mockCacheManager }],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
     httpService = module.get(HttpService);
+    cacheManager = module.get(CACHE_MANAGER);
   });
 
   afterEach(() => {
@@ -92,6 +97,41 @@ describe("AuthService", () => {
       expect(res.clearCookie).toHaveBeenCalledWith("id");
       expect(res.clearCookie).toHaveBeenCalledWith("at");
       expect(res.clearCookie).toHaveBeenCalledWith("r");
+    });
+  });
+
+  describe("session revocation", () => {
+    it("should allow tokens without a revocation marker", async () => {
+      await expect(service.assertSessionTokenActive("active-token")).resolves.toBeUndefined();
+      expect(cacheManager.get).toHaveBeenCalledWith(`auth:revoked:${createHash("sha256").update("active-token").digest("hex")}`);
+    });
+
+    it("should reject revoked tokens", async () => {
+      cacheManager.get.mockResolvedValue(true);
+
+      await expect(service.assertSessionTokenActive("revoked-token")).rejects.toThrow("Session has been revoked.");
+    });
+
+    it("should revoke the ID token until expiry and retain refresh-token revocations", async () => {
+      const idToken = "id-token";
+      const refreshToken = "refresh-token";
+      const expiresAt = Math.floor(Date.now() / 1000) + 60;
+
+      await service.revokeSession({ idToken, expiresAt, refreshTokens: [refreshToken] });
+
+      expect(cacheManager.set).toHaveBeenCalledWith(`auth:revoked:${createHash("sha256").update(idToken).digest("hex")}`, true, expect.any(Number));
+      expect(cacheManager.set).toHaveBeenCalledWith(`auth:revoked:${createHash("sha256").update(refreshToken).digest("hex")}`, true);
+    });
+
+    it("should skip caching an already expired ID token while revoking refresh tokens", async () => {
+      const idToken = "expired-id-token";
+      const refreshToken = "refresh-token";
+      const expiresAt = Math.floor(Date.now() / 1000) - 60;
+
+      await service.revokeSession({ idToken, expiresAt, refreshTokens: [refreshToken] });
+
+      expect(cacheManager.set).toHaveBeenCalledTimes(1);
+      expect(cacheManager.set).toHaveBeenCalledWith(`auth:revoked:${createHash("sha256").update(refreshToken).digest("hex")}`, true);
     });
   });
 
@@ -188,6 +228,11 @@ describe("AuthService", () => {
       expect(service.isValidRedirectUrl("/relative-path", publicUrl)).toBe(true);
       expect(service.isValidRedirectUrl("net.croudebush.sprout://callback", publicUrl)).toBe(true);
       expect(service.isValidRedirectUrl("https://app.mysite.com/dashboard", publicUrl)).toBe(true);
+      expect(service.isValidRedirectUrl("//malicious.com/dashboard", publicUrl)).toBe(false);
+      expect(service.isValidRedirectUrl("https://app.mysite.com:8443/dashboard", publicUrl)).toBe(false);
+      expect(service.isValidRedirectUrl("http://app.mysite.com/dashboard", publicUrl)).toBe(false);
+      expect(service.isValidRedirectUrl("net.croudebush.sprout.evil://callback", publicUrl)).toBe(false);
+      expect(service.isValidRedirectUrl("net.croudebush.sprout://evil", publicUrl)).toBe(false);
       expect(service.isValidRedirectUrl("https://malicious.com/dashboard", publicUrl)).toBe(false);
       expect(service.isValidRedirectUrl("invalid-url-string", publicUrl)).toBe(false);
     });
@@ -213,6 +258,14 @@ describe("AuthService", () => {
     it("should throw UnauthorizedException if query yields no usable refresh token asset", async () => {
       const req = mockRequest();
       await expect(service.performOIDCRefresh(req)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it("should not send a revoked refresh token to the OIDC provider", async () => {
+      const req = mockRequest({ r: "revoked-refresh-token" });
+      cacheManager.get.mockResolvedValue(true);
+
+      await expect(service.performOIDCRefresh(req)).rejects.toThrow("Session has been revoked.");
+      expect(httpService.post).not.toHaveBeenCalled();
     });
 
     it("should execute HTTP exchange pipeline and commit parsed data payloads into cookies", async () => {

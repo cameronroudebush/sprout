@@ -58,14 +58,14 @@ export class User extends DatabaseBase {
     this.config = config;
   }
 
-  /** Given a password, hashes it and returns it */
+  /** Hashes a password asynchronously with bcrypt. */
   static hashPassword(pass: string, saltRounds = 10) {
-    return bcrypt.hashSync(pass, saltRounds);
+    return bcrypt.hash(pass, saltRounds);
   }
 
-  /** Given a password to verify, compares our hashed password from {@link password} to the given one */
+  /** Asynchronously compares a plaintext password with the stored bcrypt hash. */
   verifyPassword(passToCheck: string) {
-    return bcrypt.compareSync(passToCheck, this.password);
+    return bcrypt.compare(passToCheck, this.password);
   }
 
   /** Generates and stores a new API key, returning its plain value once. */
@@ -108,7 +108,7 @@ export class User extends DatabaseBase {
     let user = User.fromPlain(u);
     if (u.password) {
       await User.validatePassword(u.password);
-      const hashedPassword = User.hashPassword(u.password);
+      const hashedPassword = await User.hashPassword(u.password);
       user.password = hashedPassword;
     }
     user.config = await UserConfig.fromPlain({ user: user }).insert();

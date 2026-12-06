@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/api/api.dart';
 import 'package:sprout/auth/auth_provider.dart';
 import 'package:sprout/config/config_provider.dart';
@@ -87,8 +87,9 @@ class _LoginFormState extends ConsumerState<LoginForm> {
         ref.invalidate(userConfigProvider);
       }
     } catch (e) {
-      final msg =
-          ref.read(notificationsProvider.notifier).parseOpenAPIException(e);
+      final msg = e is ApiException && e.code == 429
+          ? failedLoginMessage
+          : ref.read(notificationsProvider.notifier).parseOpenAPIException(e);
       setState(() {
         _errorMessage = msg;
         _isActionRunning = false;

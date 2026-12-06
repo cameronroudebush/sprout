@@ -23,6 +23,7 @@ describe("AuthController", () => {
       login: vi.fn(),
       setCookieTokens: vi.fn(),
       clearAllCookieTokens: vi.fn(),
+      revokeSession: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -74,13 +75,34 @@ describe("AuthController", () => {
   });
 
   describe("logout", () => {
-    it("should clear cookies and return success", async () => {
+    it("should revoke the authenticated session, clear cookies, and return success", async () => {
       const res = mockResponse();
+      const session = { idToken: "signed-token", expiresAt: 123, refreshTokens: ["refresh-token"] };
+      const req = { authSession: session } as unknown as Request;
 
-      const result = await controller.logout(res);
+      const result = await controller.logout(req, res);
 
+      expect(authService.revokeSession).toHaveBeenCalledWith(session);
       expect(authService.clearAllCookieTokens).toHaveBeenCalledWith(res);
       expect(result).toEqual({ success: true });
+    });
+
+    it("should still clear cookies when no authenticated session is present", async () => {
+      const res = mockResponse();
+
+      await expect(controller.logout(mockRequest(), res)).resolves.toEqual({ success: true });
+
+      expect(authService.revokeSession).not.toHaveBeenCalled();
+      expect(authService.clearAllCookieTokens).toHaveBeenCalledWith(res);
+    });
+
+    it("should clear cookies even if session revocation storage fails", async () => {
+      const res = mockResponse();
+      authService.revokeSession.mockRejectedValue(new Error("Cache unavailable"));
+      const req = { authSession: { idToken: "signed-token", expiresAt: 123, refreshTokens: [] } } as unknown as Request;
+
+      await expect(controller.logout(req, res)).rejects.toThrow("Cache unavailable");
+      expect(authService.clearAllCookieTokens).toHaveBeenCalledWith(res);
     });
   });
 });
