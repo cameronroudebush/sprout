@@ -6,6 +6,7 @@ import { TestEntities } from "@backend/test/entities";
 import { UserConfig } from "@backend/user/model/user.config.model";
 import { User } from "@backend/user/model/user.model";
 import { BadRequestException } from "@nestjs/common";
+import { createHash } from "crypto";
 
 describe("User model", () => {
   it("should create user instance via constructor", () => {
@@ -47,6 +48,37 @@ describe("User model", () => {
       await expect(User.validatePassword("short")).rejects.toThrow("Password must be at least 8 characters long.");
       await expect(User.validatePassword("lowercase123")).rejects.toThrow("Password must contain at least one uppercase letter.");
       await expect(User.validatePassword("ValidPassword123")).resolves.toBeUndefined();
+    });
+  });
+
+  describe("API key methods", () => {
+    it("should rotate API key, persist only its hash, and return the secret once", async () => {
+      const user = User.fromPlain({ username: "api-key-user" });
+      user.update = vi.fn().mockResolvedValue(user);
+
+      const apiKey = await user.rotateApiKey();
+
+      expect(apiKey).toMatch(/^sprout_[A-Za-z0-9_-]{43}$/);
+      expect(user.apiKeyHash).toBe(createHash("sha256").update(apiKey).digest("hex"));
+      expect(user.apiKeyHash).not.toBe(apiKey);
+      expect(user.update).toHaveBeenCalledOnce();
+    });
+
+    it("should find user by a valid API key hash", async () => {
+      const apiKey = "sprout_test-key";
+      const hash = createHash("sha256").update(apiKey).digest("hex");
+      const user = User.fromPlain({ username: "api-key-user" });
+      vi.spyOn(User, "findOne").mockResolvedValue(user);
+
+      await expect(User.findByApiKey(apiKey)).resolves.toBe(user);
+      expect(User.findOne).toHaveBeenCalledWith({ where: { apiKeyHash: hash } });
+    });
+
+    it("should reject keys without the Sprout prefix without querying the database", async () => {
+      const findOneSpy = vi.spyOn(User, "findOne");
+
+      await expect(User.findByApiKey("invalid-key")).resolves.toBeNull();
+      expect(findOneSpy).not.toHaveBeenCalled();
     });
   });
 

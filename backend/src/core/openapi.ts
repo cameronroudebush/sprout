@@ -28,6 +28,8 @@ export function configureApiDocument(app: INestApplication) {
   const description = `
   Welcome to the ${projName} API documentation. This document provides a comprehensive guide to all available endpoints. Use the sections below to explore different parts of the API.
 
+  Protected endpoints use the HTTP-only session cookie by default. API clients may instead authenticate with an API key in the X-API-Key header.
+
   ${Configuration.isDevBuild ? `**Note:** If you wish to test the functionality, you must use a login endpoint to properly attach cookies to your browser.` : ""}`.trim();
   const gitVersionRegex = /^v\d+\.\d+\.\d+-.*$/;
   const version = gitVersionRegex.test(Configuration.version) ? Configuration.version.replace(/-.*$/, "") : Configuration.version;
@@ -35,6 +37,8 @@ export function configureApiDocument(app: INestApplication) {
     .setTitle(title)
     .setDescription(description)
     .setVersion(version)
+    .addApiKey({ type: "apiKey", in: "cookie", name: "id", description: "HTTP-only session cookie set by login." }, "cookieAuth")
+    .addApiKey({ type: "apiKey", in: "header", name: "X-API-Key" }, "api-key")
     .addTag("Core", `Provides essential application functionalities, including some proxying, the Server Sent Events (SSE) endpoints and other utility.`)
     .addTag("Config", `Manages application-wide settings and configurations.`)
     .addTag("Auth", "Manage user authentication.")
@@ -83,7 +87,7 @@ export async function setupOpenApiHelp(app: INestApplication) {
         documentDownloadType: "none",
         hideClientButton: true,
         authentication: {
-          preferredSecurityScheme: "bearer",
+          preferredSecurityScheme: "cookieAuth",
         },
         metaData: {
           title: title,

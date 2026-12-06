@@ -30,9 +30,22 @@ void showSproutEditDialog({
   bool obscureText = false,
   List<EditDialogField>? fields,
   String? description,
-  required Function(List<String>) onSave,
+  Function(List<String>)? onSave,
+  Widget? customContent,
 }) {
   final theme = Theme.of(context);
+
+  if (customContent != null) {
+    showSproutPopup(
+      context: context,
+      builder: (_) => SproutBaseDialogWidget(title, child: customContent),
+    );
+    return;
+  }
+  if (onSave == null) {
+    throw ArgumentError(
+        "onSave is required when customContent is not provided.");
+  }
 
   final dialogFields = fields ??
       [

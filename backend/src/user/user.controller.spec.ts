@@ -134,6 +134,23 @@ describe("UserController", () => {
     });
   });
 
+  describe("API key", () => {
+    it("should return whether an API key is configured as a boolean", async () => {
+      const userWithKey = { ...TestEntities.user, apiKeyHash: "hashed-key" };
+
+      await expect(controller.getApiKeyStatus(userWithKey as User)).resolves.toBe(true);
+      await expect(controller.getApiKeyStatus(TestEntities.user)).resolves.toBe(false);
+    });
+
+    it("should rotate API key and return the new secret string once", async () => {
+      const apiKey = "sprout_new-secret";
+      const userWithKey = { ...TestEntities.user, rotateApiKey: vi.fn().mockResolvedValue(apiKey) };
+
+      await expect(controller.rotateApiKey(userWithKey as any)).resolves.toBe(apiKey);
+      expect(userWithKey.rotateApiKey).toHaveBeenCalledOnce();
+    });
+  });
+
   describe("deleteById", () => {
     it("should throw UnauthorizedException if current user is not admin", async () => {
       user.admin = false;

@@ -47,6 +47,26 @@ export class UserController {
     return await User.findOne({ where: { id: user.id } });
   }
 
+  @Get("me/api-key")
+  @ApiOperation({ summary: "Get current user's API key status." })
+  @ApiOkResponse({ description: "Whether the current user has an API key.", type: Boolean })
+  @AuthGuard.attach()
+  async getApiKeyStatus(@CurrentUser() user: User): Promise<boolean> {
+    return Boolean(user.apiKeyHash);
+  }
+
+  @Post("me/api-key/rotate")
+  @ApiOperation({
+    summary: "Rotate current user's API key.",
+    description: "Returns the new API key once. It cannot be retrieved again.",
+  })
+  @ApiCreatedResponse({ description: "New API key. Store it securely; it will not be shown again.", type: String })
+  @AuthGuard.attach()
+  @EnabledGuard.attachDemoMode()
+  async rotateApiKey(@CurrentUser() user: User): Promise<string> {
+    return await user.rotateApiKey();
+  }
+
   @Patch("me")
   @ApiOperation({
     summary: "Update current user profile.",

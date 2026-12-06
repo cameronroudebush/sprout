@@ -46,7 +46,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get database backup details.",
@@ -78,7 +81,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get app configuration.",
@@ -137,7 +143,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get's current user info.",
@@ -177,10 +186,82 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Update current user profile.",
+        "tags": ["User"]
+      }
+    },
+    "/user/me/api-key": {
+      "get": {
+        "operationId": "UserController_getApiKeyStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Whether the current user has an API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required."
+          },
+          "429": {
+            "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Get current user's API key status.",
+        "tags": ["User"]
+      }
+    },
+    "/user/me/api-key/rotate": {
+      "post": {
+        "description": "Returns the new API key once. It cannot be retrieved again.",
+        "operationId": "UserController_rotateApiKey",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "New API key. Store it securely; it will not be shown again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required."
+          },
+          "429": {
+            "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Rotate current user's API key.",
         "tags": ["User"]
       }
     },
@@ -214,7 +295,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Delete user by ID.",
@@ -256,7 +340,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get user by ID.",
@@ -298,7 +385,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Create a new user.",
@@ -333,7 +423,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Register a device to a user.",
@@ -368,7 +461,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get user config.",
@@ -411,7 +507,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Edit user config.",
@@ -446,7 +545,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get provider configuration.",
@@ -481,7 +583,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Run a manual sync.",
@@ -519,7 +624,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get accounts from the simple-fin provider that are not yet synced.",
@@ -567,7 +675,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Link the new given accounts from simple-fin.",
@@ -609,7 +720,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get property info from Zillow",
@@ -651,7 +765,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get property info from Zillow",
@@ -693,7 +810,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Link a Zillow property as an account.",
@@ -733,7 +853,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Create a Plaid link token",
@@ -778,7 +901,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Exchange Public Token",
@@ -819,7 +945,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Remove an untracked Plaid item.",
@@ -875,7 +1004,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Bulk update all registered Plaid webhooks",
@@ -916,7 +1048,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Generate a connection link.",
@@ -950,7 +1085,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Fires actions to perform once a user has linked new accounts.",
@@ -999,7 +1137,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Link Coinbase account.",
@@ -1030,7 +1171,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Subscribe to real-time server events to allow the server to inform our client of various info.",
@@ -1084,7 +1228,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Edit transaction.",
@@ -1120,7 +1267,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Delete transaction.",
@@ -1264,7 +1414,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get transactions by query.",
@@ -1299,7 +1452,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get's subscriptions.",
@@ -1356,7 +1512,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get's the total count of transactions across accounts.",
@@ -1391,7 +1550,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Remove duplicate transactions.",
@@ -1426,7 +1588,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get transaction rules.",
@@ -1469,7 +1634,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Creates a new transaction rule.",
@@ -1504,7 +1672,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get merchant URL options.",
@@ -1542,7 +1713,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Delete transaction rule by ID.",
@@ -1594,7 +1768,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Edit transaction rule.",
@@ -1638,7 +1815,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Re-apply all transaction rules",
@@ -1673,7 +1853,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get's the notifications",
@@ -1698,7 +1881,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Marks all notifications read.",
@@ -1732,7 +1918,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Marks a specific notification read.",
@@ -1764,7 +1953,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Returns the firebase configuration.",
@@ -1805,7 +1997,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get's a notification by it's id.",
@@ -1830,7 +2025,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Send Test Notification",
@@ -1867,7 +2065,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Utilizes the LLM prompt engine to help you discuss your finances.",
@@ -1901,7 +2102,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Returns the chat history for previous LLM conversations.",
@@ -1961,7 +2165,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Returns the financial overview for the user based on the specified overview type.",
@@ -1996,7 +2203,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get all user budgets.",
@@ -2036,7 +2246,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Create a new category budget.",
@@ -2087,7 +2300,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Update a budget target.",
@@ -2119,7 +2335,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Delete a budget target.",
@@ -2168,7 +2387,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get budget overview.",
@@ -2237,7 +2459,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get historical budget performance.",
@@ -2306,7 +2531,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get sankey data by query.",
@@ -2375,7 +2603,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get cash flow stats data by query.",
@@ -2419,7 +2650,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get cash flow trend by month.",
@@ -2468,7 +2702,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get cash flow spending stats per month.",
@@ -2532,7 +2769,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get spending progression over time for comparison.",
@@ -2589,7 +2829,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get discrete daily spending totals for a target month canvas calendar widget view.",
@@ -2624,7 +2867,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get loan amortization projections.",
@@ -2669,7 +2915,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get holdings for a specific account.",
@@ -2714,7 +2963,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get holding history for a specific account.",
@@ -2756,7 +3008,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get history for a specific holding.",
@@ -2791,7 +3046,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Returns major holding prices.",
@@ -2823,7 +3081,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get overall portfolio value and daily market performance.",
@@ -2858,7 +3119,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get 7-day historical performance for major market indices.",
@@ -2902,7 +3166,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get timeline of a specific holding.",
@@ -2951,7 +3218,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Returns live prices for requested symbols.",
@@ -2983,7 +3253,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Retrieves the historical net-worth data for all accounts.",
@@ -3018,7 +3291,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get net worth by ALL accounts represented as time frames.",
@@ -3062,7 +3338,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get net worth over time (timeline) of a specific account.",
@@ -3241,7 +3520,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Send Test Weekly Email",
@@ -3266,7 +3548,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Preview Weekly Update Email",
@@ -3310,7 +3595,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get account by ID.",
@@ -3346,7 +3634,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Delete account by ID.",
@@ -3398,7 +3689,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Edit account.",
@@ -3433,7 +3727,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get accounts.",
@@ -3487,7 +3784,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Merge two accounts.",
@@ -3541,7 +3841,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Update institution.",
@@ -3576,7 +3879,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Get categories.",
@@ -3619,7 +3925,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Creates a new category.",
@@ -3688,7 +3997,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Gets category stats.",
@@ -3731,7 +4043,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Gets unknown category stats.",
@@ -3769,7 +4084,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Delete category by ID.",
@@ -3821,7 +4139,10 @@
         },
         "security": [
           {
-            "bearer": []
+            "cookieAuth": []
+          },
+          {
+            "api-key": []
           }
         ],
         "summary": "Edit category.",
@@ -3831,7 +4152,7 @@
   },
   "info": {
     "title": "Sprout API",
-    "description": "Welcome to the Sprout API documentation. This document provides a comprehensive guide to all available endpoints. Use the sections below to explore different parts of the API.\n\n  **Note:** If you wish to test the functionality, you must use a login endpoint to properly attach cookies to your browser.",
+    "description": "Welcome to the Sprout API documentation. This document provides a comprehensive guide to all available endpoints. Use the sections below to explore different parts of the API.\n\n  Protected endpoints use the HTTP-only session cookie by default. API clients may instead authenticate with an API key in the X-API-Key header.\n\n  **Note:** If you wish to test the functionality, you must use a login endpoint to properly attach cookies to your browser.",
     "version": "v0.7.1",
     "contact": {}
   },
@@ -3911,6 +4232,19 @@
   ],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "id",
+        "description": "HTTP-only session cookie set by login."
+      },
+      "api-key": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    },
     "schemas": {
       "TileConfig": {
         "type": "object",

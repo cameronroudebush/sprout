@@ -158,9 +158,10 @@ The backend is built with [NestJS](https://nestjs.com/) in TypeScript, utilizing
     - Pushes live updates (e.g. sync progress, transaction updates, balance changes) directly to connected frontend clients without needing periodic polling.
 
 8. **Authentication Architecture (`backend/src/auth/`)**:
-    - Dual authentication mechanisms via Passport strategies:
-        - **Local Auth**: Username/password with bcrypt password hashing and JWT access tokens stored in HTTP-only `auth_token` cookies or Bearer headers.
+    - Local and OIDC authentication via Passport strategies:
+        - **Local Auth**: Username/password with bcrypt password hashing and JWT sessions stored in an HTTP-only `id` cookie.
         - **OIDC / SSO**: OpenID Connect authorization code flow with discovery endpoint resolution, token exchange, and optional token introspection.
+    - **API Keys**: Users can rotate a personal API key in Settings and authenticate protected API requests with the `X-API-Key` header. Backend stores only a SHA-256 hash; newly rotated keys are returned once and kept only in the settings page until navigation.
 
 ---
 

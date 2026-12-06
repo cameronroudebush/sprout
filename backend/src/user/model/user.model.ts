@@ -7,6 +7,7 @@ import { BadRequestException } from "@nestjs/common";
 import { ApiHideProperty, ApiProperty } from "@nestjs/swagger";
 import bcrypt from "bcrypt";
 import { Exclude } from "class-transformer";
+import { createHash, randomBytes } from "crypto";
 import { OneToOne } from "typeorm";
 
 @DatabaseDecorators.entity()
@@ -32,6 +33,12 @@ export class User extends DatabaseBase {
   @Exclude()
   @ApiHideProperty()
   password!: string;
+
+  /** SHA-256 hash of the user's API key. The plain key is only returned during rotation. */
+  @DatabaseDecorators.column({ nullable: true })
+  @Exclude()
+  @ApiHideProperty()
+  apiKeyHash?: string;
 
   @OneToOne(() => UserConfig, (config) => config.user, { eager: true })
   config: UserConfig;
@@ -59,6 +66,24 @@ export class User extends DatabaseBase {
   /** Given a password to verify, compares our hashed password from {@link password} to the given one */
   verifyPassword(passToCheck: string) {
     return bcrypt.compareSync(passToCheck, this.password);
+  }
+
+  /** Generates and stores a new API key, returning its plain value once. */
+  async rotateApiKey() {
+    const apiKey = `sprout_${randomBytes(32).toString("base64url")}`;
+    this.apiKeyHash = User.hashApiKey(apiKey);
+    await this.update();
+    return apiKey;
+  }
+
+  /** Finds the user associated with the given API key. */
+  static async findByApiKey(apiKey: string) {
+    if (!apiKey.startsWith("sprout_")) return null;
+    return await User.findOne({ where: { apiKeyHash: User.hashApiKey(apiKey) } });
+  }
+
+  private static hashApiKey(apiKey: string) {
+    return createHash("sha256").update(apiKey).digest("hex");
   }
 
   /** Checks the database to see if the username is in use and throws an error if so. */

@@ -2,6 +2,8 @@ import { ExecutionContext, Logger } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { Mocked } from "vitest";
 
+const mockPassportCanActivate = vi.fn().mockResolvedValue(true);
+
 vi.mock("@backend/config/core", () => ({
   Configuration: {
     isDevBuild: false,
@@ -17,7 +19,12 @@ vi.mock("@backend/config/core", () => ({
 vi.mock("@backend/auth/strategy/local.strategy", () => ({ LocalStrategyName: "local-strat" }));
 vi.mock("@backend/auth/strategy/oidc.strategy", () => ({ OIDCStrategyName: "oidc-strat" }));
 vi.mock("@nestjs/passport", () => ({
-  AuthGuard: () => class MockPassportGuard {},
+  AuthGuard: () =>
+    class MockPassportGuard {
+      canActivate(context: ExecutionContext) {
+        return mockPassportCanActivate(context);
+      }
+    },
 }));
 
 describe("AuthGuard", () => {
@@ -30,6 +37,7 @@ describe("AuthGuard", () => {
   });
 
   beforeEach(() => {
+    vi.clearAllMocks();
     reflector = { get: vi.fn() } as any;
     mockContext = { getHandler: vi.fn(), getClass: vi.fn() } as any;
   });
@@ -101,6 +109,61 @@ describe("AuthGuard", () => {
       reflector.get.mockReturnValue(false);
 
       expect(() => guard.handleRequest(null, genericUserObj, null, mockContext)).toThrow("Unauthorized");
+    });
+  });
+
+  describe("canActivate", () => {
+    async function setRequest(request: any) {
+      mockContext.switchToHttp = vi.fn().mockReturnValue({ getRequest: () => request }) as any;
+      const { guard, User } = await getIsolatedGuardContext("local");
+      return { guard, User };
+    }
+
+    it("should attach user from X-API-Key", async () => {
+      const request = { headers: { "x-api-key": "sprout_test-key" } };
+      const { guard, User } = await setRequest(request);
+      const user = Object.create(User.prototype);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(user);
+
+      await expect(guard.canActivate(mockContext)).resolves.toBe(true);
+      expect(request.user).toBe(user);
+      expect(User.findByApiKey).toHaveBeenCalledWith("sprout_test-key");
+    });
+
+    it("should not accept API keys from Authorization Bearer", async () => {
+      const request = { headers: { authorization: "Bearer sprout_test-key" } };
+      const { guard, User } = await setRequest(request);
+      const findByApiKeySpy = vi.spyOn(User, "findByApiKey");
+
+      await expect(guard.canActivate(mockContext)).resolves.toBe(true);
+      expect(findByApiKeySpy).not.toHaveBeenCalled();
+      expect(mockPassportCanActivate).toHaveBeenCalledWith(mockContext);
+    });
+
+    it("should reject invalid API keys", async () => {
+      const request = { headers: { "x-api-key": "sprout_invalid" } };
+      const { guard, User } = await setRequest(request);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(null);
+
+      await expect(guard.canActivate(mockContext)).rejects.toThrow("Unauthorized");
+    });
+
+    it("should preserve anonymous access when optional route receives an invalid key", async () => {
+      const request = { headers: { "x-api-key": "sprout_invalid" } };
+      const { guard, User } = await setRequest(request);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(null);
+      reflector.get.mockReturnValue(true);
+
+      await expect(guard.canActivate(mockContext)).resolves.toBe(true);
+      expect(request.user).toBeNull();
+    });
+
+    it("should use configured auth when request has no API key", async () => {
+      const request = { headers: {} };
+      const { guard } = await setRequest(request);
+
+      await expect(guard.canActivate(mockContext)).resolves.toBe(true);
+      expect(mockPassportCanActivate).toHaveBeenCalledWith(mockContext);
     });
   });
 

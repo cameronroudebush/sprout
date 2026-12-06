@@ -56,6 +56,8 @@ describe("OpenAPI setup", () => {
     middleware({ path: "/other", protocol: "http", headers: {}, get: () => "localhost" }, response, next);
 
     expect(mocks.apiReference).toHaveBeenCalled();
+    const scalarOptions = mocks.apiReference.mock.calls.at(-1)?.[0];
+    expect(scalarOptions.authentication.preferredSecurityScheme).toBe("cookieAuth");
     expect(next).toHaveBeenCalledWith();
   });
 

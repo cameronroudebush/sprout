@@ -132,6 +132,52 @@ class UserApi {
     }
   }
 
+  /// Get current user's API key status.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  Future<Response> userControllerGetApiKeyStatusWithHttpInfo() async {
+    // ignore: prefer_const_declarations
+    final path = r'/user/me/api-key';
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'GET',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Get current user's API key status.
+  Future<bool?> userControllerGetApiKeyStatus() async {
+    final response = await userControllerGetApiKeyStatusWithHttpInfo();
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'bool',
+      ) as bool;
+    }
+    return null;
+  }
+
   /// Get user by ID.
   ///
   /// Retrieves a user's information by their Id. Only provides relevant information.
@@ -297,6 +343,56 @@ class UserApi {
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
+  }
+
+  /// Rotate current user's API key.
+  ///
+  /// Returns the new API key once. It cannot be retrieved again.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  Future<Response> userControllerRotateApiKeyWithHttpInfo() async {
+    // ignore: prefer_const_declarations
+    final path = r'/user/me/api-key/rotate';
+
+    // ignore: prefer_final_locals
+    Object? postBody;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>[];
+
+    return apiClient.invokeAPI(
+      path,
+      'POST',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Rotate current user's API key.
+  ///
+  /// Returns the new API key once. It cannot be retrieved again.
+  Future<String?> userControllerRotateApiKey() async {
+    final response = await userControllerRotateApiKeyWithHttpInfo();
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'String',
+      ) as String;
+    }
+    return null;
   }
 
   /// Update current user profile.

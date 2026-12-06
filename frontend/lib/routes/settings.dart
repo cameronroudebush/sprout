@@ -21,6 +21,7 @@ import 'package:sprout/shared/providers/widget_provider.dart';
 import 'package:sprout/theme/widgets/theme_picker.dart';
 import 'package:sprout/user/models/extensions/user_config_extensions.dart';
 import 'package:sprout/user/user_config_provider.dart';
+import 'package:sprout/user/widgets/api_key_setting.dart';
 import 'package:sprout/user/widgets/user_avatar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -253,6 +254,7 @@ class SettingsPage extends ConsumerWidget {
               }
             },
           ),
+        if (!onlyShowSetup) const ApiKeySetting(),
       ],
       "Integrations": [
         if (simpleFinConfig != null)

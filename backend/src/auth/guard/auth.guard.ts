@@ -5,7 +5,7 @@ import { User } from "@backend/user/model/user.model";
 import { applyDecorators, ExecutionContext, Injectable, SetMetadata, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AuthGuard as PassportAuthGuard } from "@nestjs/passport";
-import { ApiBearerAuth, ApiUnauthorizedResponse } from "@nestjs/swagger";
+import { ApiSecurity, ApiUnauthorizedResponse } from "@nestjs/swagger";
 
 /** Metadata key that we track if endpoints may allow anonymous usage. */
 const ALLOW_ANON_KEY = "allow_anon";
@@ -25,16 +25,36 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
     super();
   }
 
+  /** Accepts a Sprout API key from X-API-Key. */
+  override async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+    const apiKey = request.headers["x-api-key"];
+
+    if (typeof apiKey === "string" && apiKey.length > 0) {
+      const user = await User.findByApiKey(apiKey);
+      request.user = this.handleRequest(user ? null : new UnauthorizedException(), user, null, context);
+      return true;
+    }
+
+    return (await super.canActivate(context)) as boolean;
+  }
+
   /** Standard strict attachment. User MUST be authenticated. */
   static attach() {
-    return applyDecorators(ApiUnauthorizedResponse({ description: "Authentication is required." }), ApiBearerAuth(), UseGuards(AuthGuard));
+    return applyDecorators(
+      ApiUnauthorizedResponse({ description: "Authentication is required." }),
+      ApiSecurity("cookieAuth"),
+      ApiSecurity("api-key"),
+      UseGuards(AuthGuard),
+    );
   }
 
   /** Optional attachment. If auth fails or is missing, request proceeds with user = null for {@link CurrentUser}. */
   static attachOptional() {
     return applyDecorators(
       SetMetadata(ALLOW_ANON_KEY, true), // Mark route as allowing failure
-      ApiBearerAuth(), // Still document that it USES auth
+      ApiSecurity("cookieAuth"),
+      ApiSecurity("api-key"),
       UseGuards(AuthGuard),
     );
   }
