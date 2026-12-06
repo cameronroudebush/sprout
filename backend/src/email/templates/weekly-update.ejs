@@ -22,9 +22,19 @@
       <div class="content">
         <div class="hero" style="font-size: 16px"><%= locals.greeting %>, <%= locals.user %>. Here's your weekly finance update.</div>
 
-        <!-- Weekly Summary Hero Card -->
+        <% if (locals.weeklySummary) { %>
+        <div class="section" style="margin-top: 0.5rem;">
+          <div class="section-title">
+            <img src="https://api.iconify.design/ic/baseline-auto-awesome.svg?color=%238a9297&amp;width=18&amp;height=18" alt="" width="18" height="18" style="display: inline-block; vertical-align: middle; margin-right: 0.35rem;" />
+            <span style="vertical-align: middle;">AI Overview</span>
+          </div>
+          <div style="width: 90%; margin: 0 auto 1rem; color: #cfd8dc; font-size: 14px; line-height: 1.45;"><%= locals.weeklySummary %></div>
+        </div>
+        <% } %>
+
+        <!-- Financial Snapshot -->
         <div class="section">
-          <div class="section-title">Weekly Summary</div>
+          <div class="section-title">Financial Snapshot</div>
           <div class="hero-stat-card">
             <div class="hero-stat-primary">
               <span class="label">Current Net Worth</span>
@@ -94,7 +104,7 @@
                         <table role="presentation" align="center" border="0" cellpadding="0" cellspacing="0" width="32" height="32" bgcolor="#001e2c" style="width: 32px; height: 32px; border-radius: 20%; background-color: #001e2c;">
                           <tr>
                             <td align="center" valign="middle" style="padding: 0; text-align: center; vertical-align: middle;">
-                              <img src="<%= tx.iconUrl %>" alt="" width="16" height="16" style="display: block; width: 16px; height: 16px; margin: 0 auto; object-fit: contain; filter: invert(79%) sepia(29%) saturate(1000%) hue-rotate(177deg) brightness(102%) contrast(101%);" />
+                              <img src="<%= tx.iconUrl %>" alt="" width="16" height="16" style="display: block; width: 16px; height: 16px; margin: 0 auto; object-fit: contain;" />
                             </td>
                           </tr>
                         </table>
@@ -105,7 +115,7 @@
                     <!-- Title & Category -->
                     <td class="table-description" style="text-align: left; padding-left: 0.25rem;">
                       <span class="title"><%= tx.description %></span>
-                      <span class="category"><%= tx.category %></span>
+                      <span class="category"><%= tx.account %></span>
                     </td>
                     <!-- Amount -->
                     <td style="text-align: right; white-space: nowrap; width: 85px; padding-right: 0.5rem;" class="amount <%= tx.amount < 0 ? 'expense' : 'income' %>"><%= tx.amountText %></td>

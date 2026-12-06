@@ -77,4 +77,20 @@ describe("ChatService", () => {
     Configuration.server.prompt.type = "other" as any;
     await expect(service.getModel(user)).rejects.toThrow(InternalServerErrorException);
   });
+
+  it("should route weekly email summaries through the configured overview model", async () => {
+    const summary = {
+      income: 1000,
+      expenses: 400,
+      transactionCount: 2,
+      expenseCategories: [{ name: "Groceries", total: 250, count: 1 }],
+    };
+    const generateWeeklyEmailSummary = vi.fn().mockResolvedValue("A calm week.");
+    vi.spyOn(service, "getModel").mockResolvedValue({ generateWeeklyEmailSummary } as any);
+
+    await expect(service.generateWeeklyEmailSummary(user, summary)).resolves.toBe("A calm week.");
+
+    expect(service.getModel).toHaveBeenCalledWith(user, "overview");
+    expect(generateWeeklyEmailSummary).toHaveBeenCalledWith(summary);
+  });
 });

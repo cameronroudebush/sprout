@@ -120,16 +120,34 @@ const materialIconNames = {
 
 /** Resolves category icons to the same Material Icons glyphs used by Flutter. */
 export class CategoryIcon {
-  static getKey(icon?: string | null): string {
-    return icon && icon in materialIconNames ? icon : "unknown";
+  /** Normalizes raw icon names into snake_case keys matching `materialIconNames`. */
+  private static normalize(icon?: string | null): string | null {
+    if (!icon) return null;
+    return icon
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, "_");
   }
 
+  /** Returns a valid `materialIconNames` key, falling back to `"unknown"`. */
+  static getKey(icon?: string | null): keyof typeof materialIconNames {
+    const normalized = this.normalize(icon);
+    return normalized && Object.hasOwn(materialIconNames, normalized) ? (normalized as keyof typeof materialIconNames) : "unknown";
+  }
+
+  /** Returns the underlying Material Icons glyph name for a category icon. */
   static getName(icon?: string | null): string {
-    return materialIconNames[icon as keyof typeof materialIconNames] ?? "question_mark";
+    return materialIconNames[this.getKey(icon)];
   }
 
-  static getUrl(icon?: string | null): string {
-    const collection = this.getKey(icon) === "unknown" ? "materialiconsround" : "materialicons";
-    return `https://fonts.gstatic.com/s/i/${collection}/${this.getName(icon)}/v1/24px.svg`;
+  /** Builds a 32x32 Iconify SVG URL for the resolved glyph in the given hex color. */
+  static getUrl(icon?: string | null, hexColor = "#ffffff"): string {
+    const key = this.getKey(icon);
+    const isUnknown = key === "unknown";
+    const name = this.getName(key).replace(/_/g, "-");
+    const variantPrefix = isUnknown ? "round-" : "baseline-";
+    const encodedColor = encodeURIComponent(hexColor);
+
+    return `https://api.iconify.design/ic/${variantPrefix}${name}.svg?color=${encodedColor}&width=32&height=32`;
   }
 }

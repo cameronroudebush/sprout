@@ -44,6 +44,7 @@ export class WeeklyEmailContent {
   weeklyExpenses: string;
   weeklyIncome: number;
   weeklyIncomeText: string;
+  weeklySummary?: string;
   transactionCount: number;
 
   /** Daily spending chart metrics */
@@ -51,7 +52,7 @@ export class WeeklyEmailContent {
 
   transactions: Array<{
     description: string;
-    category: string;
+    account: string;
     amount: number;
     amountText: string;
     iconUrl?: string | null;
@@ -110,7 +111,7 @@ export class WeeklyEmailContent {
       return {
         ...x,
         description,
-        category: x.category?.name ?? "",
+        account: x.account?.name ?? "",
         amount: x.amount,
         amountText: CurrencyHelper.format(x.amount, user),
         iconUrl: websiteIcon ?? CategoryIcon.getUrl(x.category?.icon),

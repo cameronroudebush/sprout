@@ -1,4 +1,4 @@
-import { ChatPromptService } from "@backend/chat/chat.prompt.service";
+import { ChatPromptService, WeeklyEmailSummaryData } from "@backend/chat/chat.prompt.service";
 import { ChatModelType, ChatProvider } from "@backend/chat/provider/chat.provider";
 import { GeminiChatProvider } from "@backend/chat/provider/gemini.chat.provider";
 import { OpenCodeChatProvider } from "@backend/chat/provider/open-code.chat.provider";
@@ -32,5 +32,11 @@ export class ChatService {
       default:
         throw new InternalServerErrorException("Invalid LLM model configured");
     }
+  }
+
+  /** Generates a short, non-persisted email narrative with the configured overview model. */
+  async generateWeeklyEmailSummary(user: User, summary: WeeklyEmailSummaryData): Promise<string> {
+    const model = await this.getModel(user, "overview");
+    return model.generateWeeklyEmailSummary(summary);
   }
 }

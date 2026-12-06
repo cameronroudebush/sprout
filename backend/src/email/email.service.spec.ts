@@ -1,6 +1,7 @@
 import { setupTests } from "@backend/test/helpers";
 setupTests();
 
+import { ChatService } from "@backend/chat/chat.service";
 import { EmailService } from "@backend/email/email.service";
 import { MailerService } from "@nestjs-modules/mailer";
 import { NetWorthService } from "@backend/net-worth/net-worth.service";
@@ -15,10 +16,19 @@ describe("EmailService", () => {
   let mailerService: vi.Mocked<MailerService>;
   let netWorthService: vi.Mocked<NetWorthService>;
   let cashFlowService: vi.Mocked<CashFlowService>;
+  let chatService: vi.Mocked<ChatService>;
   const user = TestEntities.user;
+  const originalPromptType = Configuration.server.prompt.type;
+  const originalPromptEnabled = Configuration.server.prompt.enabled;
+  const originalGeminiKey = Configuration.server.prompt.gemini.key;
+  const originalOpenCodeKey = Configuration.server.prompt.openCode.key;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Configuration.server.prompt.type = "gemini";
+    (Configuration.server.prompt as any).enabled = false;
+    Configuration.server.prompt.gemini.key = "";
+    Configuration.server.prompt.openCode.key = "";
 
     mailerService = {
       verifyAllTransporters: vi.fn().mockResolvedValue(undefined),
@@ -38,7 +48,18 @@ describe("EmailService", () => {
       }),
     } as any;
 
-    service = new EmailService(mailerService, netWorthService, cashFlowService);
+    chatService = {
+      generateWeeklyEmailSummary: vi.fn().mockResolvedValue("Your week was steady, with spending focused on groceries."),
+    } as any;
+
+    service = new EmailService(mailerService, netWorthService, cashFlowService, chatService);
+  });
+
+  afterEach(() => {
+    Configuration.server.prompt.type = originalPromptType;
+    (Configuration.server.prompt as any).enabled = originalPromptEnabled;
+    Configuration.server.prompt.gemini.key = originalGeminiKey;
+    Configuration.server.prompt.openCode.key = originalOpenCodeKey;
   });
 
   describe("onModuleInit", () => {
@@ -70,6 +91,47 @@ describe("EmailService", () => {
       expect(cashFlowService.calculateFlows).toHaveBeenCalled();
       expect(netWorthService.getTotalSummary).toHaveBeenCalledWith(user);
       expect(content).toBeDefined();
+      expect(chatService.generateWeeklyEmailSummary).not.toHaveBeenCalled();
+    });
+
+    it("should generate a short summary from weekly spending data when prompting is configured", async () => {
+      (Configuration.server.prompt as any).enabled = true;
+      Configuration.server.prompt.gemini.key = "test-key";
+      const transactions = [
+        { ...TestEntities.transaction, amount: -20, category: { name: "Groceries" } },
+        { ...TestEntities.transaction, amount: -10, category: { name: "Groceries" } },
+        { ...TestEntities.transaction, amount: -5, category: undefined },
+        { ...TestEntities.transaction, amount: 100 },
+      ];
+      cashFlowService.calculateFlows.mockResolvedValue({
+        totalIncome: 1000,
+        totalExpense: 500,
+        transactions: transactions as any,
+        filteredTransactions: transactions as any,
+      });
+
+      const content = await service.getWeeklyEmailContent(user);
+
+      expect(content.weeklySummary).toBe("Your week was steady, with spending focused on groceries.");
+      expect(chatService.generateWeeklyEmailSummary).toHaveBeenCalledWith(user, {
+        income: 1000,
+        expenses: 500,
+        transactionCount: 4,
+        expenseCategories: [
+          { name: "Groceries", total: 30, count: 2 },
+          { name: "Uncategorized", total: 5, count: 1 },
+        ],
+      });
+    });
+
+    it("should continue without a summary if AI generation fails", async () => {
+      (Configuration.server.prompt as any).enabled = true;
+      Configuration.server.prompt.gemini.key = "test-key";
+      chatService.generateWeeklyEmailSummary.mockRejectedValue(new Error("AI unavailable"));
+
+      const content = await service.getWeeklyEmailContent(user);
+
+      expect(content.weeklySummary).toBeUndefined();
     });
 
     it("should include the full day at the start of the weekly range", async () => {

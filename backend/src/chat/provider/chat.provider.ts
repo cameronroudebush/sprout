@@ -1,5 +1,5 @@
 import { Colors } from "@backend/cash-flow/model/colors";
-import { ChatPromptService } from "@backend/chat/chat.prompt.service";
+import { ChatPromptService, WeeklyEmailSummaryData } from "@backend/chat/chat.prompt.service";
 import { ChatTimeframe } from "@backend/chat/model/api/chat.request.dto";
 import { ChatProviderType } from "@backend/chat/model/chat.config.model";
 import { ChatHistory } from "@backend/chat/model/chat.history.model";
@@ -227,6 +227,13 @@ export abstract class ChatProvider {
     await this.logTokens(promptResult.contents, `${overviewType} overview`);
     const text = await this.generateContent(promptResult.contents, promptResult.idMap);
     return this.saveOverview(text, overviewType, period);
+  }
+
+  /** Generates a one-off weekly email narrative without persisting it as a chat overview. */
+  async generateWeeklyEmailSummary(summary: WeeklyEmailSummaryData): Promise<string> {
+    const promptResult = await this.promptBuilder.buildWeeklyEmailSummaryPrompt(this.user, summary);
+    await this.logTokens(promptResult.contents, "weekly email summary");
+    return this.generateContent(promptResult.contents, promptResult.idMap);
   }
 
   /** Helper to upsert a chat overview by type. */

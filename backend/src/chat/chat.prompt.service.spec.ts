@@ -561,6 +561,23 @@ describe("ChatPromptService", () => {
       expect(JSON.stringify(contextData)).not.toContain("budget-1");
       expect(JSON.stringify(contextData)).not.toContain("category-default-id");
     });
+
+    it("should build a concise weekly email summary prompt with deidentified categories", async () => {
+      const payload = await service.buildWeeklyEmailSummaryPrompt(user, {
+        income: 1200,
+        expenses: 480,
+        transactionCount: 3,
+        expenseCategories: [{ name: "Groceries", total: 300, count: 2 }],
+      });
+      const promptText = payload.contents[0]!.parts[0]!.text;
+      const contextData = JSON.parse(promptText.split("CONTEXTUAL DATA:")[1]!);
+
+      expect(payload.idMap.get("Groceries")).toBe("Cat_0");
+      expect(promptText).toContain("at most two sentences and 35 words");
+      expect(promptText).not.toContain("Groceries");
+      expect(contextData.expenseCategories).toEqual([{ category: "Cat_0", total: 300, count: 2 }]);
+      expect(contextData.transactionCount).toBe(3);
+    });
   });
 
   describe("getTimeframeDate, cleanupUserMax, and formatCleanHistory", () => {

@@ -99,6 +99,7 @@ describe("ChatProvider", () => {
       buildDailyOverviewPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
       buildHoldingsOverviewPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
       buildBudgetOverviewPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
+      buildWeeklyEmailSummaryPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map([["Groceries", "Cat_0"]]) }),
     } as unknown as Mocked<ChatPromptService>;
 
     provider = new TestChatProvider(sseService, promptBuilder, user);
@@ -176,6 +177,21 @@ describe("ChatProvider", () => {
 
   it("should generate and transform non-streamed content", async () => {
     await expect(provider.runGenerate(contents, new Map([["User Checking", "Acc_0"]]))).resolves.toBe("Hello User Checking");
+  });
+
+  it("should generate a weekly email summary without persisting an overview", async () => {
+    const summary = {
+      income: 1000,
+      expenses: 400,
+      transactionCount: 2,
+      expenseCategories: [{ name: "Groceries", total: 250, count: 1 }],
+    };
+    provider.contentMock.mockResolvedValue("Your week focused on Cat_0.");
+
+    await expect(provider.generateWeeklyEmailSummary(summary)).resolves.toBe("Your week focused on Groceries.");
+
+    expect(promptBuilder.buildWeeklyEmailSummaryPrompt).toHaveBeenCalledWith(user, summary);
+    expect(provider.countTokensMock).toHaveBeenCalledOnce();
   });
 
   it("should throw when the provider returns empty content", async () => {

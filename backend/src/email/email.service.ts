@@ -1,4 +1,5 @@
 import { CashFlowService } from "@backend/cash-flow/cash.flow.service";
+import { ChatService } from "@backend/chat/chat.service";
 import { Configuration } from "@backend/config/core";
 import { TimeZone } from "@backend/config/model/tz";
 import { WeeklyEmailContent } from "@backend/email/model/weekly-content";
@@ -18,6 +19,7 @@ export class EmailService implements OnModuleInit {
     private readonly mailerService: MailerService,
     private readonly netWorthService: NetWorthService,
     private readonly cashFlowService: CashFlowService,
+    private readonly chatService: ChatService,
   ) {}
 
   async onModuleInit() {
@@ -48,7 +50,33 @@ export class EmailService implements OnModuleInit {
 
     const netWorth = await this.netWorthService.getTotalSummary(user);
 
-    return new WeeklyEmailContent(user, netWorth, totalExpense, totalIncome, transactions.length, transactions);
+    const content = new WeeklyEmailContent(user, netWorth, totalExpense, totalIncome, transactions.length, transactions);
+
+    if (Configuration.server.prompt.enabled) {
+      const categories = new Map<string, { name: string; total: number; count: number }>();
+      transactions.forEach((transaction) => {
+        if (transaction.amount >= 0) return;
+
+        const name = transaction.category?.name ?? "Uncategorized";
+        const category = categories.get(name) ?? { name, total: 0, count: 0 };
+        category.total += Math.abs(transaction.amount);
+        category.count++;
+        categories.set(name, category);
+      });
+
+      try {
+        content.weeklySummary = await this.chatService.generateWeeklyEmailSummary(user, {
+          income: totalIncome,
+          expenses: totalExpense,
+          transactionCount: transactions.length,
+          expenseCategories: [...categories.values()].sort((a, b) => b.total - a.total),
+        });
+      } catch {
+        this.logger.warn("Could not generate AI weekly summary; continuing without it.");
+      }
+    }
+
+    return content;
   }
 
   /** Sends the weekly update to the users email, if configured */

@@ -1,4 +1,5 @@
 import { CashFlowModule } from "@backend/cash-flow/cash.flow.module";
+import { ChatModule } from "@backend/chat/chat.module";
 import { Configuration } from "@backend/config/core";
 import { EmailController } from "@backend/email/email.controller";
 import { StatusEmailJob } from "@backend/email/jobs/status-email";
@@ -13,6 +14,7 @@ import { EmailService } from "./email.service";
   imports: [
     NetWorthModule,
     CashFlowModule,
+    ChatModule,
     MailerModule.forRoot({
       transport: {
         host: Configuration.server.email.host,
