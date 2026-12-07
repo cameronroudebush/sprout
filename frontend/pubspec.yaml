@@ -36,7 +36,7 @@ dependencies:
   flutter_local_notifications: ^23.0.0
   local_auth: ^3.0.0
   device_info_plus: ^13.1.0
-  flutter_web_auth_2: ^5.0.1
+  flutter_web_auth_2: ^6.1.0
   gpt_markdown: ^1.1.5
   workmanager: ^0.10.9
   home_widget: ^0.10.0
