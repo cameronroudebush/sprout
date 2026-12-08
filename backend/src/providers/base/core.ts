@@ -253,6 +253,7 @@ export abstract class ProviderBase<
       finalAccount.providerAccountId = providerAccountId;
       finalAccount.balance = incomingAccount.balance;
       finalAccount.availableBalance = incomingAccount.availableBalance;
+      finalAccount.limit = incomingAccount.limit;
       finalAccount.isArchived = false; // Immediately restore on re-link
       await finalAccount.update();
       await AccountHistory.insertForAccount(finalAccount);

@@ -164,6 +164,11 @@ export class ConfigurationService {
       if (lower === "false") value = false;
     }
 
+    if (typeof targetData === "number" && typeof value === "string" && value.trim() !== "") {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) value = parsed;
+    }
+
     // Split arrays
     if (Array.isArray(targetData) && typeof value === "string") {
       value = value.split(",").map((item) => item.trim());

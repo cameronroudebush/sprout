@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/account/widgets/dashboard_accounts_card.dart';
 import 'package:sprout/budget/widgets/dashboard_budget_card.dart';
 import 'package:sprout/cash-flow/widgets/cash_flow_calendar.dart';
@@ -86,7 +86,7 @@ class DashboardPage extends ConsumerWidget {
           ),
         ),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 425),
+          constraints: const BoxConstraints(maxHeight: 465),
           child: HeightMatchedRow(
             leadFlex: chatEnabled ? 1 : 2,
             followingFlex: 1,

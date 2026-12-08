@@ -2,13 +2,12 @@ import { setupTests } from "@backend/test/helpers.js";
 setupTests();
 
 import { ChatPromptService } from "@backend/chat/chat.prompt.service.js";
-import { Colors } from "@backend/cash-flow/model/colors.js";
 import { ChatTimeframe } from "@backend/chat/model/api/chat.request.dto.js";
 import { ChatHistory } from "@backend/chat/model/chat.history.model.js";
 import { ChatOverview } from "@backend/chat/model/chat.overview.model.js";
 import { ChatOverviewType } from "@backend/chat/model/chat.overview.type.js";
-import { ChatModelType, ChatPromptContent, ChatProvider } from "@backend/chat/provider/chat.provider.js";
-import { ChatProviderType } from "@backend/chat/model/chat.config.model.js";
+import { ChatProvider } from "@backend/chat/provider/chat.provider.js";
+import { Configuration } from "@backend/config/core.js";
 import { SSEEventType } from "@backend/sse/model/event.model.js";
 import { SSEService } from "@backend/sse/sse.service.js";
 import { TestEntities } from "@backend/test/entities.js";
@@ -16,405 +15,206 @@ import { BadRequestException, InternalServerErrorException } from "@nestjs/commo
 import { ThrottlerException } from "@nestjs/throttler";
 import { Mocked } from "vitest";
 
-/** Minimal concrete provider used to exercise the shared behavior of the abstract base. */
-class TestChatProvider extends ChatProvider {
-  countTokensMock = vi.fn<() => Promise<number>>().mockResolvedValue(7);
-  contentMock = vi.fn<() => Promise<string>>().mockResolvedValue("Hello Acc_0");
-  streamChunks: string[] = [];
-  streamError: unknown;
-  streamErrors: unknown[] = [];
+const mocks = vi.hoisted(() => ({
+  createOpenAICompatible: vi.fn(),
+  chatModel: vi.fn(),
+  generateText: vi.fn(),
+  streamText: vi.fn(),
+}));
 
-  constructor(
-    sseService: SSEService,
-    promptBuilder: ChatPromptService,
-    user: typeof TestEntities.user,
-    modelType: ChatModelType = "chat",
-    providerType: ChatProviderType = "gemini",
-  ) {
-    super(sseService, promptBuilder, user, modelType, providerType);
-  }
+vi.mock("@ai-sdk/openai-compatible", () => ({ createOpenAICompatible: mocks.createOpenAICompatible }));
+vi.mock("ai", () => ({ generateText: mocks.generateText, streamText: mocks.streamText }));
 
-  get modelName(): string {
-    return "test-model";
-  }
-
-  countTokens(_contents?: ChatPromptContent[]): Promise<number> {
-    return this.countTokensMock();
-  }
-
-  protected generateContentRequest(): Promise<string> {
-    return this.contentMock();
-  }
-
-  protected async *generateContentStreamRequest(): AsyncIterable<string> {
-    const nextError = this.streamErrors.shift();
-    if (nextError) throw nextError;
-    if (this.streamError) throw this.streamError;
-    for (const chunk of this.streamChunks) yield chunk;
-  }
-
-  // Exposes protected members so their branches can be asserted directly.
-  public runTransform(text: string, idMap: Map<string, string>) {
-    return this.transformText(text, idMap);
-  }
-  public runInject(text: string) {
-    return this.injectChartColors(text);
-  }
-  public runEstimate(contents: ChatPromptContent[]) {
-    return this.estimateTokens(contents);
-  }
-  public runExtract(error: unknown) {
-    return this.extractErrorMessage(error);
-  }
-  public runToUserError(error: unknown) {
-    return this.toUserError(error);
-  }
-  public runIsOverloaded(error: unknown) {
-    return this.isOverloadedError(error);
-  }
-  public runIsQuota(error: unknown) {
-    return this.isQuotaError(error);
-  }
-  public get loggerContext(): string | undefined {
-    return (this.logger as unknown as { context?: string }).context;
-  }
-  public runGenerate(contents: ChatPromptContent[], idMap: Map<string, string>, retries?: number) {
-    return this.generateContent(contents, idMap, retries);
-  }
-}
+const contents = [
+  { role: "system", parts: [{ text: "Follow financial prompt instructions." }] },
+  { role: "user", parts: [{ text: "hello" }] },
+  { role: "model", parts: [{ text: "prior" }, { text: "answer" }] },
+  { role: "user", parts: [{ text: "again" }] },
+];
 
 describe("ChatProvider", () => {
-  let provider: TestChatProvider;
+  let provider: ChatProvider;
   let sseService: Mocked<SSEService>;
   let promptBuilder: Mocked<ChatPromptService>;
   const user = TestEntities.user;
-  const contents: ChatPromptContent[] = [{ role: "user", parts: [{ text: "prompt" }] }];
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    mocks.chatModel.mockReset().mockImplementation((modelName: string) => ({ modelName }));
+    mocks.createOpenAICompatible.mockReset().mockReturnValue({ chatModel: mocks.chatModel });
+    mocks.generateText.mockReset().mockResolvedValue({ text: "Generated answer" });
+    mocks.streamText.mockReset();
 
     sseService = { sendToUser: vi.fn() } as unknown as Mocked<SSEService>;
     promptBuilder = {
-      buildChatPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map([["User Checking", "Acc_0"]]) }),
+      buildChatPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
       buildDailyOverviewPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
       buildHoldingsOverviewPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
-      buildBudgetOverviewPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map() }),
-      buildWeeklyEmailSummaryPrompt: vi.fn().mockResolvedValue({ contents, idMap: new Map([["Groceries", "Cat_0"]]) }),
     } as unknown as Mocked<ChatPromptService>;
+    Configuration.server.prompt.baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+    Configuration.server.prompt.apiKey = "test-gemini-key";
+    Configuration.server.prompt.chatModel = "gemini-2.5-flash";
+    Configuration.server.prompt.overviewModel = "gemini-2.5-flash-lite";
 
-    provider = new TestChatProvider(sseService, promptBuilder, user);
+    provider = new ChatProvider(sseService, promptBuilder, user, "chat");
   });
 
-  it("should expose the model name and delegate token counting", async () => {
-    expect(provider.modelName).toBe("test-model");
-    expect(provider.loggerContext).toBe("service:chat:gemini");
-    await expect(provider.countTokens(contents)).resolves.toBe(7);
-    expect(provider.runEstimate(contents)).toBeGreaterThan(0);
+  it("configures the selected compatible endpoint and chat model", () => {
+    expect(provider.modelName).toBe(Configuration.server.prompt.chatModel);
+    expect(mocks.createOpenAICompatible).toHaveBeenCalledWith({
+      name: "sprout",
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: "test-gemini-key",
+      headers: {},
+    });
+    expect(mocks.chatModel).toHaveBeenCalledWith(Configuration.server.prompt.chatModel);
   });
 
-  it("should run the shared error classifiers", () => {
-    expect(provider.runIsOverloaded({ code: 503 })).toBe(true);
-    expect(provider.runIsOverloaded({ status: 503 })).toBe(true);
-    expect(provider.runIsOverloaded({ status: "UNAVAILABLE" })).toBe(true);
-    expect(provider.runIsOverloaded({ message: "high demand" })).toBe(true);
-    expect(provider.runIsOverloaded({})).toBe(false);
+  it("configures OpenCode Go endpoint and pseudonymous routing headers", () => {
+    Configuration.server.prompt.baseUrl = "https://opencode.ai/zen/go/v1";
+    Configuration.server.prompt.apiKey = "test-opencode-key";
+    Configuration.server.prompt.chatModel = "opencode-chat-model";
+    Configuration.server.prompt.overviewModel = "opencode-overview-model";
+    const goProvider = new ChatProvider(sseService, promptBuilder, user, "chat");
+    const config = mocks.createOpenAICompatible.mock.calls.at(-1)?.[0];
+    const sessionId = config.headers["x-opencode-session"];
+    const overviewProvider = new ChatProvider(sseService, promptBuilder, user, "overview");
+    const overviewSessionId = mocks.createOpenAICompatible.mock.calls.at(-1)?.[0].headers["x-opencode-session"];
 
-    expect(provider.runIsQuota({ code: 429 })).toBe(true);
-    expect(provider.runIsQuota({ status: 429 })).toBe(true);
-    expect(provider.runIsQuota({ message: "You exceeded your current quota" })).toBe(true);
-    expect(provider.runIsQuota({ message: "error 429" })).toBe(true);
-    expect(provider.runIsQuota({})).toBe(false);
+    expect(config).toMatchObject({
+      name: "sprout",
+      baseURL: "https://opencode.ai/zen/go/v1",
+      apiKey: "test-opencode-key",
+      headers: {
+        "User-Agent": "sprout/1.0",
+        "x-opencode-session": expect.stringMatching(/^[a-f0-9]{64}$/),
+      },
+    });
+    expect(overviewSessionId).not.toBe(sessionId);
+    expect(mocks.chatModel).toHaveBeenCalledWith(Configuration.server.prompt.chatModel);
+    expect(mocks.chatModel).toHaveBeenCalledWith(Configuration.server.prompt.overviewModel);
+    expect(goProvider.modelName).toBe(Configuration.server.prompt.chatModel);
+    expect(overviewProvider.modelName).toBe(Configuration.server.prompt.overviewModel);
   });
 
-  it("should extract messages from the various provider error shapes", () => {
-    expect(provider.runExtract({ error: { message: "Direct error" } })).toBe("Direct error");
-    expect(provider.runExtract(new Error('{"error":{"message":"API Error Msg"}}'))).toBe("API Error Msg");
-    expect(
-      provider.runExtract({
-        error: { message: '{\n  "error": { "message": "temporarily unavailable", "status": "UNAVAILABLE" }\n}' },
-      }),
-    ).toBe("temporarily unavailable");
-    expect(provider.runExtract({ error: { message: '{"reason":"unknown"}' } })).toBe('{"reason":"unknown"}');
-    expect(provider.runExtract({ error: { message: 123 } })).toBe("123");
-    expect(provider.runExtract(new Error("{ invalid json"))).toBeUndefined();
-    expect(provider.runExtract(new Error("plain"))).toBeUndefined();
-    expect(provider.runExtract(undefined)).toBeUndefined();
+  it("selects the overview model for its configured endpoint", () => {
+    Configuration.server.prompt.baseUrl = "https://opencode.ai/zen/v1";
+    Configuration.server.prompt.apiKey = "test-opencode-key";
+    Configuration.server.prompt.chatModel = "opencode-chat-model";
+    Configuration.server.prompt.overviewModel = "opencode-overview-model";
+    const zenProvider = new ChatProvider(sseService, promptBuilder, user, "overview");
+
+    expect(zenProvider.modelName).toBe(Configuration.server.prompt.overviewModel);
+    expect(mocks.createOpenAICompatible.mock.calls.at(-1)?.[0]).toMatchObject({
+      name: "sprout",
+      baseURL: "https://opencode.ai/zen/v1",
+    });
   });
 
-  it("should convert string and empty errors to user-facing errors", () => {
-    expect(provider.runToUserError("provider failure").message).toBe("provider failure");
-    expect(provider.runToUserError({}).message).toBe("The chat provider failed to generate a response.");
+  it("requires all compatible endpoint settings", () => {
+    Configuration.server.prompt.apiKey = "";
+    expect(() => new ChatProvider(sseService, promptBuilder, user, "chat")).toThrow(BadRequestException);
   });
 
-  it("should transform text and inject chart colors", () => {
-    const transformed = provider.runTransform(
-      "Hello Acc_0, T_0 and Cat_0",
-      new Map([
-        ["User Checking", "Acc_0"],
-        ["Transaction", "T_0"],
-        ["Groceries", "Cat_0"],
-      ]),
-    );
-    expect(transformed).toBe("Hello User Checking, Transaction and Groceries");
+  it("uses a custom compatible endpoint and selected models", () => {
+    Configuration.server.prompt.baseUrl = "http://localhost:11434/v1/";
+    Configuration.server.prompt.apiKey = "local-api-key";
+    Configuration.server.prompt.chatModel = "local-chat";
+    Configuration.server.prompt.overviewModel = "local-overview";
 
-    const lineChart = '```chart\n{"type":"line","series":[{"label":"Checking"}]}\n```';
-    const coloredLineChart = provider.runInject(lineChart);
-    expect(coloredLineChart).toContain('"color"');
-    expect(coloredLineChart).not.toContain(Colors.chatCardBackgroundColor);
+    const customProvider = new ChatProvider(sseService, promptBuilder, user, "overview");
 
-    const unlabeledLine = '```chart\n{"type":"line","series":[{}]}\n```';
-    expect(provider.runInject(unlabeledLine)).toContain('"color"');
-
-    const pieChart = '```chart\n{"type":"pie","data":{"Dining":100}}\n```';
-    expect(provider.runInject(pieChart)).toContain('"colors"');
-
-    const otherChart = '```chart\n{"type":"bar","data":{}}\n```';
-    expect(provider.runInject(otherChart)).toContain('"type": "bar"');
-
-    const invalid = "```chart\n{invalid}\n```";
-    expect(provider.runInject(invalid)).toBe(invalid);
+    expect(customProvider.modelName).toBe("local-overview");
+    expect(mocks.createOpenAICompatible).toHaveBeenLastCalledWith({
+      name: "sprout",
+      baseURL: "http://localhost:11434/v1",
+      apiKey: "local-api-key",
+      headers: {},
+    });
   });
 
-  it("should generate and transform non-streamed content", async () => {
-    await expect(provider.runGenerate(contents, new Map([["User Checking", "Acc_0"]]))).resolves.toBe("Hello User Checking");
+  it("estimates prompt token count", async () => {
+    await expect(provider.countTokens(contents)).resolves.toBeGreaterThan(0);
   });
 
-  it("should generate a weekly email summary without persisting an overview", async () => {
-    const summary = {
-      income: 1000,
-      expenses: 400,
-      transactionCount: 2,
-      expenseCategories: [{ name: "Groceries", total: 250, count: 1 }],
-    };
-    provider.contentMock.mockResolvedValue("Your week focused on Cat_0.");
-
-    await expect(provider.generateWeeklyEmailSummary(summary)).resolves.toBe("Your week focused on Groceries.");
-
-    expect(promptBuilder.buildWeeklyEmailSummaryPrompt).toHaveBeenCalledWith(user, summary);
-    expect(provider.countTokensMock).toHaveBeenCalledOnce();
-  });
-
-  it("should throw when the provider returns empty content", async () => {
-    provider.contentMock.mockResolvedValue("");
-    await expect(provider.runGenerate(contents, new Map())).rejects.toThrow(InternalServerErrorException);
-  });
-
-  it("should tolerate an undefined provider response", async () => {
-    provider.contentMock.mockResolvedValueOnce(undefined as unknown as string);
-    await expect(provider.runGenerate(contents, new Map())).rejects.toThrow(InternalServerErrorException);
-  });
-
-  it("should surface an extracted provider error message", async () => {
-    provider.contentMock.mockRejectedValueOnce({ error: { message: "provider boom" } });
-    await expect(provider.runGenerate(contents, new Map())).rejects.toThrow("provider boom");
-  });
-
-  it("should retry an overloaded provider and eventually succeed", async () => {
-    vi.useFakeTimers();
-    try {
-      provider.contentMock.mockRejectedValueOnce({ code: 503, message: "high demand" }).mockResolvedValueOnce("Recovered");
-      const promise = provider.runGenerate(contents, new Map());
-      await vi.advanceTimersByTimeAsync(10000);
-      await expect(promise).resolves.toBe("Recovered");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("should surface a generic failure when the provider stays overloaded", async () => {
-    vi.useFakeTimers();
-    try {
-      provider.contentMock.mockRejectedValue({ code: 503, message: "high demand" });
-      const promise = provider.runGenerate(contents, new Map());
-      const rejection = expect(promise).rejects.toThrow("high demand");
-      await vi.advanceTimersByTimeAsync(30000);
-      await rejection;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("should throw a ThrottlerException when the provider reports a quota error", async () => {
-    provider.contentMock.mockRejectedValue(new Error("429 Too Many Requests"));
-    await expect(provider.runGenerate(contents, new Map())).rejects.toThrow(ThrottlerException);
-  });
-
-  it("should rethrow unknown provider errors untouched", async () => {
-    provider.contentMock.mockRejectedValue(new Error("plain failure"));
-    await expect(provider.runGenerate(contents, new Map())).rejects.toThrow("plain failure");
-  });
-
-  it("should stream chat content and notify over SSE", async () => {
-    provider.streamChunks = ["Hello ", "Acc_0"];
-
-    const chat = new ChatHistory(user, "question", "user");
-    chat.update = vi.fn().mockResolvedValue(chat);
-
-    await expect(provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true)).resolves.toBe("Hello User Checking");
-    expect(chat.text).toBe("Hello User Checking");
-    expect(chat.model).toBe("test-model");
-    expect(sseService.sendToUser).toHaveBeenCalledWith(user, SSEEventType.CHAT, chat);
-  });
-
-  it("should skip empty chunks and avoid per-chunk SSE when not streaming", async () => {
-    provider.streamChunks = ["", "chunk"];
-
-    const chat = new ChatHistory(user, "question", "user");
-    chat.update = vi.fn().mockResolvedValue(chat);
-
-    await provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, false);
-    expect(chat.text).toBe("chunk");
-    // Only the final update inside `finally` should notify.
-    expect(sseService.sendToUser).toHaveBeenCalledTimes(1);
-  });
-
-  it("should throttle streamed SSE updates while preserving the final response", async () => {
-    provider.streamChunks = ["one", "two", "three"];
-
-    const chat = new ChatHistory(user, "question", "user");
-    chat.update = vi.fn().mockResolvedValue(chat);
-
-    await provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true);
-
-    expect(chat.text).toBe("onetwothree");
-    expect(sseService.sendToUser).toHaveBeenCalledTimes(2);
-  });
-
-  it("should notify and rethrow when streaming fails", async () => {
-    provider.streamError = new Error("Stream fail");
-
-    const chat = new ChatHistory(user, "question", "user");
-    chat.update = vi.fn().mockResolvedValue(chat);
-
-    await expect(provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true)).rejects.toThrow("Stream fail");
-    expect(chat.isThinking).toBe(false);
-    expect(chat.text).toBe("Stream fail");
-    expect(chat.update).toHaveBeenCalled();
-  });
-
-  it("should retry an overloaded stream before sending the response", async () => {
-    vi.useFakeTimers();
-    try {
-      provider.streamErrors = [{ code: 503, message: "high demand" }];
-      provider.streamChunks = ["Recovered"];
-      const chat = new ChatHistory(user, "question", "user");
-      chat.update = vi.fn().mockResolvedValue(chat);
-
-      const promise = provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true);
-      await vi.advanceTimersByTimeAsync(5000);
-      await expect(promise).resolves.toBe("Recovered");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("should send a plain provider message after streamed retries are exhausted", async () => {
-    vi.useFakeTimers();
-    try {
-      provider.streamErrors = [
-        { error: { message: '{"error":{"message":"Model is busy","status":"UNAVAILABLE"}}', code: 503 } },
-        { error: { message: '{"error":{"message":"Model is busy","status":"UNAVAILABLE"}}', code: 503 } },
-        { error: { message: '{"error":{"message":"Model is busy","status":"UNAVAILABLE"}}', code: 503 } },
-      ];
-      const chat = new ChatHistory(user, "question", "user");
-      chat.update = vi.fn().mockResolvedValue(chat);
-
-      const promise = provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true);
-      const rejection = expect(promise).rejects.toThrow();
-      await vi.advanceTimersByTimeAsync(30000);
-      await rejection;
-      expect(chat.text).toBe("Model is busy");
-      expect(chat.text).not.toContain('{"');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("should map exhausted overloaded and quota stream errors", async () => {
-    vi.useFakeTimers();
-    try {
-      provider.streamErrors = [
-        { code: 503, message: "provider busy" },
-        { code: 503, message: "provider busy" },
-        { code: 503, message: "provider busy" },
-      ];
-      const overloadedChat = new ChatHistory(user, "question", "user");
-      overloadedChat.update = vi.fn().mockResolvedValue(overloadedChat);
-
-      const overloadedPromise = provider.generateChatContent(overloadedChat, ChatTimeframe.threeMonths, false, true);
-      const overloadedRejection = expect(overloadedPromise).rejects.toThrow("provider busy");
-      await vi.advanceTimersByTimeAsync(15000);
-      await overloadedRejection;
-
-      provider.streamErrors = [{ status: 429, message: "quota exceeded" }];
-      const quotaChat = new ChatHistory(user, "question", "user");
-      quotaChat.update = vi.fn().mockResolvedValue(quotaChat);
-
-      await expect(provider.generateChatContent(quotaChat, ChatTimeframe.threeMonths, false, true)).rejects.toThrow(ThrottlerException);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("should create a new overview when none exists", async () => {
+  it("generates non-streamed overviews and maps model roles", async () => {
     vi.spyOn(ChatOverview, "findOne").mockResolvedValue(null);
     vi.spyOn(ChatOverview.prototype, "insert").mockImplementation(async function (this: ChatOverview) {
       return this;
     });
 
     const overview = await provider.generateOverview(ChatOverviewType.accounts);
-    expect(overview.type).toBe(ChatOverviewType.accounts);
-    expect(overview.model).toBe("test-model");
-    expect(promptBuilder.buildDailyOverviewPrompt).toHaveBeenCalledWith(user);
+
+    expect(overview.text).toBe("Generated answer");
+    expect(mocks.generateText).toHaveBeenCalledWith({
+      model: { modelName: Configuration.server.prompt.chatModel },
+      instructions: "Follow financial prompt instructions.",
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "assistant", content: "prior\nanswer" },
+        { role: "user", content: "again" },
+      ],
+    });
   });
 
-  it("should update an existing overview", async () => {
-    const existing = new ChatOverview(user, "Old", ChatOverviewType.holdings);
-    existing.update = vi.fn().mockResolvedValue(existing);
-    vi.spyOn(ChatOverview, "findOne").mockResolvedValue(existing);
+  it("streams chat through AI SDK and sends SSE updates", async () => {
+    mocks.streamText.mockReturnValue({
+      textStream: (async function* () {
+        yield "Hello ";
+        yield "there";
+      })(),
+    });
+    const chat = new ChatHistory(user, "question", "user");
+    chat.update = vi.fn().mockResolvedValue(chat);
 
-    const overview = await provider.generateOverview(ChatOverviewType.holdings);
-    expect(promptBuilder.buildHoldingsOverviewPrompt).toHaveBeenCalledWith(user);
-    expect(overview.text).toBe("Hello Acc_0");
-    expect(existing.model).toBe("test-model");
-    expect(existing.update).toHaveBeenCalled();
+    await expect(provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true)).resolves.toBe("Hello there");
+    expect(sseService.sendToUser).toHaveBeenCalledWith(user, SSEEventType.CHAT, chat);
+    expect(mocks.streamText).toHaveBeenCalledWith(expect.objectContaining({ model: { modelName: Configuration.server.prompt.chatModel } }));
   });
 
-  it("should use the budget-specific overview prompt", async () => {
+  it("passes cancellation to the AI SDK and skips final updates after an abort", async () => {
+    const abortController = new AbortController();
+    mocks.streamText.mockReturnValue({
+      textStream: (async function* () {
+        throw abortController.signal.reason;
+      })(),
+    });
+    const chat = new ChatHistory(user, "question", "user");
+    chat.update = vi.fn().mockResolvedValue(chat);
+    abortController.abort(new Error("request timed out"));
+
+    await expect(provider.generateChatContent(chat, ChatTimeframe.threeMonths, false, true, abortController.signal)).rejects.toThrow("request timed out");
+
+    expect(mocks.streamText).toHaveBeenCalledWith(expect.objectContaining({ abortSignal: abortController.signal }));
+    expect(chat.update).not.toHaveBeenCalled();
+    expect(sseService.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it("maps AI SDK quota errors to throttling errors", async () => {
+    const error = Object.assign(new Error("Request failed"), {
+      statusCode: 429,
+      responseBody: JSON.stringify({ error: { message: "rate limited" } }),
+    });
+    mocks.generateText.mockRejectedValueOnce(error);
     vi.spyOn(ChatOverview, "findOne").mockResolvedValue(null);
-    vi.spyOn(ChatOverview.prototype, "insert").mockImplementation(async function (this: ChatOverview) {
-      return this;
-    });
 
-    const year = new Date().getFullYear();
-    const month = new Date().getMonth() + 1;
-    const overview = await provider.generateOverview(ChatOverviewType.budgets, { year, month });
-
-    expect(promptBuilder.buildBudgetOverviewPrompt).toHaveBeenCalledWith(user, year, month);
-    expect(ChatOverview.findOne).toHaveBeenCalledWith({
-      where: { user: { id: user.id }, type: ChatOverviewType.budgets, year, month },
-    });
-    expect(overview.type).toBe(ChatOverviewType.budgets);
+    await expect(provider.generateOverview(ChatOverviewType.accounts)).rejects.toThrow(ThrottlerException);
   });
 
-  it("should default budget overviews to current month", async () => {
+  it("rejects empty generated content", async () => {
+    mocks.generateText.mockResolvedValueOnce({ text: "" });
     vi.spyOn(ChatOverview, "findOne").mockResolvedValue(null);
-    vi.spyOn(ChatOverview.prototype, "insert").mockImplementation(async function (this: ChatOverview) {
-      return this;
-    });
 
-    const now = new Date();
-    await provider.generateOverview(ChatOverviewType.budgets);
-
-    expect(promptBuilder.buildBudgetOverviewPrompt).toHaveBeenCalledWith(user, now.getFullYear(), now.getMonth() + 1);
+    await expect(provider.generateOverview(ChatOverviewType.accounts)).rejects.toThrow(InternalServerErrorException);
   });
 
-  it("should reject future budget overview periods before building a prompt", async () => {
-    const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  it("rejects message roles not supported by the AI SDK chat API", async () => {
+    promptBuilder.buildDailyOverviewPrompt.mockResolvedValueOnce({
+      contents: [{ role: "function", parts: [{ text: "unsupported" }] }],
+      idMap: new Map(),
+    });
+    vi.spyOn(ChatOverview, "findOne").mockResolvedValue(null);
 
-    await expect(provider.generateOverview(ChatOverviewType.budgets, { year: nextMonth.getFullYear(), month: nextMonth.getMonth() + 1 })).rejects.toThrow(
-      BadRequestException,
-    );
-    expect(promptBuilder.buildBudgetOverviewPrompt).not.toHaveBeenCalled();
+    await expect(provider.generateOverview(ChatOverviewType.accounts)).rejects.toThrow("Unsupported chat message role: function");
   });
 });

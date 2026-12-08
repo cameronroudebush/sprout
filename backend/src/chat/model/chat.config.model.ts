@@ -1,37 +1,49 @@
 import { ConfigurationMetadata } from "@backend/config/model/configuration.metadata";
 
-/** The LLM providers that can power the chat capabilities. */
-export type ChatProviderType = "gemini" | "opencode-zen" | "opencode-go";
-
-/** The OpenCode gateways Sprout supports. The type selects the gateway URL, it is not user configurable. */
-export type OpenCodeGateway = Extract<ChatProviderType, "opencode-zen" | "opencode-go">;
-
-/** Config related to gemini */
-export class GeminiConfig {
-  @ConfigurationMetadata.assign({ comment: "The model gemini should use for conversations." })
-  chatModel: string = "gemini-3.8-flash";
-
-  @ConfigurationMetadata.assign({ comment: "The model gemini should use to generate overviews." })
-  overviewModel: string = "gemini-3.5-flash-lite";
-
-  @ConfigurationMetadata.assign({ comment: "A global key to use to authenticate to gemini." })
-  key?: string;
+/** Values used to resolve the shared OpenAI-compatible chat endpoint. */
+export interface ChatConfigValues {
+  baseUrl?: string;
+  apiKey?: string;
+  chatModel?: string;
+  overviewModel?: string;
 }
 
-/**
- * Config shared by the OpenCode gateways (Zen & Go). Both expose an OpenAI compatible
- *  `/chat/completions` endpoint and only differ by their base URL, which is derived from
- *  the configured type rather than being user configurable.
- */
-export class OpenCodeConfig {
-  @ConfigurationMetadata.assign({ comment: "The model OpenCode should use for conversations." })
-  chatModel: string = "glm-5.3-flash";
+/** Normalized settings consumed by the shared OpenAI-compatible provider. */
+export interface ResolvedChatProviderConfig {
+  baseUrl: string;
+  apiKey?: string;
+  chatModel: string;
+  overviewModel: string;
+  isOpenCode: boolean;
+  providerName: string;
+  enabled: boolean;
+}
 
-  @ConfigurationMetadata.assign({ comment: "The model OpenCode should use to generate overviews." })
-  overviewModel: string = "glm-5.3-flash";
+/** Resolves the endpoint and recognizes OpenCode's gateway-specific session behavior. */
+export function resolveChatProviderConfig(config: ChatConfigValues): ResolvedChatProviderConfig {
+  const baseUrl = config.baseUrl?.trim() ?? "";
+  const apiKey = config.apiKey?.trim();
+  const chatModel = config.chatModel?.trim() ?? "";
+  const overviewModel = config.overviewModel?.trim() ?? "";
 
-  @ConfigurationMetadata.assign({ comment: "A global key to use to authenticate to OpenCode." })
-  key?: string;
+  let endpointHost: string | undefined;
+  try {
+    endpointHost = baseUrl ? new URL(baseUrl).hostname.toLowerCase() : undefined;
+  } catch {
+    // ChatProvider reports invalid endpoint URLs as a configuration error.
+  }
+
+  const isOpenCode = endpointHost === "opencode.ai";
+  const enabled = Boolean(baseUrl && apiKey && chatModel && overviewModel);
+  return {
+    baseUrl,
+    apiKey,
+    chatModel,
+    overviewModel,
+    isOpenCode,
+    providerName: endpointHost ?? "custom",
+    enabled,
+  };
 }
 
 /** Per-user chat request rate limit. */
@@ -53,31 +65,33 @@ export class ChatConfig {
   @ConfigurationMetadata.assign({ comment: "Rate limit for chat requests." })
   chatRateLimit = new ChatRateLimitConfig();
 
-  @ConfigurationMetadata.assign({ comment: "What LLM source should be used.", restrictedValues: ["gemini", "opencode-zen", "opencode-go"] })
-  type: ChatProviderType = "gemini";
+  @ConfigurationMetadata.assign({
+    comment: [
+      "Required OpenAI-compatible chat-completions base URL.",
+      "Use the endpoint prefix, not the /chat/completions path (for example https://generativelanguage.googleapis.com/v1beta/openai).",
+    ],
+  })
+  baseUrl: string = "";
 
-  @ConfigurationMetadata.assign({ comment: "Configuration for using Gemini." })
-  gemini = new GeminiConfig();
+  @ConfigurationMetadata.assign({ comment: "Required API key for the configured compatible endpoint." })
+  apiKey?: string;
 
-  @ConfigurationMetadata.assign({ comment: "Configuration for using the OpenCode gateways (https://opencode.ai/zen)." })
-  openCode = new OpenCodeConfig();
+  @ConfigurationMetadata.assign({ comment: "Required model identifier for chat conversations." })
+  chatModel: string = "";
 
-  /** Resolves the configuration block for the currently selected provider. */
-  get provider(): GeminiConfig | OpenCodeConfig | undefined {
-    switch (this.type) {
-      case "gemini":
-        return this.gemini;
-      case "opencode-zen":
-      case "opencode-go":
-        return this.openCode;
-      default:
-        return undefined;
-    }
+  @ConfigurationMetadata.assign({ comment: "Required model identifier for overviews." })
+  overviewModel: string = "";
+
+  @ConfigurationMetadata.assign({ comment: "Maximum duration for a chat generation request, in milliseconds." })
+  requestTimeoutMs: number = 180_000;
+
+  /** Returns normalized endpoint, credentials, and model selection for current config. */
+  get resolvedProvider(): ResolvedChatProviderConfig {
+    return resolveChatProviderConfig(this);
   }
 
   /** Returns if AI chat is enabled. */
   get enabled() {
-    const key = this.provider?.key;
-    return key != null && key !== "";
+    return this.resolvedProvider.enabled;
   }
 }

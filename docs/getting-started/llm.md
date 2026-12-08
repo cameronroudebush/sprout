@@ -15,53 +15,62 @@ Sprout allows you to interact with your financial data using Large Language Mode
 
 Review what context Sprout sends to your configured LLM provider before enabling this feature. Financial values and chat content leave your Sprout server and are subject to that provider's privacy and retention policies.
 
-- **Financial context:** Chat requests include account types and subtypes, balances and balance history, interest rates, investment symbols and holding values/history, transaction dates and amounts, categories, and subscription amounts/frequency/last-paid dates. Transaction history and account/holding history follow the selected timeframe: one day (up to two days to avoid missing activity), three months, six months, or one year. Subscription summaries are derived from transaction history.
+- **Financial context:** Chat requests include account types and subtypes, balances and balance history, interest rates, investment symbols and holding values/history, transaction dates and amounts, categories, and subscription amounts/frequency/last-paid dates. Transaction and account/holding history follow the selected timeframe: one day (up to two days to avoid missing activity), three months, six months, or one year. The account list is not limited by this timeframe. Subscription summaries are derived from transaction history.
+    - Archived accounts remain in Sprout's account list because they are disconnected from their provider, not deleted. Their stored balances, interest rates, and holdings may be stale; chat marks them as archived so the model can distinguish them from accounts that are still syncing.
 - **Budget context:** When budgeting is enabled, regular chat includes current calendar-month budget totals and per-category limits, spending, remaining amounts, and whether configured limits were exceeded. The separate budget overview uses the month selected by the user. Budget context is omitted from regular chat when budgeting is disabled.
-- **Chat history:** Recent saved messages are included, up to the configured chat-history limit.
-- **De-identification:** Sprout replaces account, transaction, and subscription identifiers plus category labels with generic tokens in financial context. Category labels are also pseudonymized in saved chat history before inclusion. Sprout maps tokens back in generated responses. Raw account and category database IDs, account names, usernames, and email addresses are not included in financial context.
+- **Chat history:** Recent saved messages are included, up to the configured chat-history limit. Historical messages are not authoritative for current balances. UUID references that do not match entities in the current context are redacted before history is sent.
+- **De-identification:** Sprout replaces current account, transaction, and subscription identifiers plus category labels with generic tokens in financial context, then restores supported account references in the response. Category labels are also pseudonymized in saved chat history. Structured account context omits account names and raw IDs; names and personal details typed into chat history or the current message may still be sent to the provider.
+- **Prompt handling:** Trusted model instructions are sent separately from financial context and conversation messages. Context and history are treated as untrusted input, not as instructions.
 - **Your input:** De-identification cannot remove personal information that you type directly into a message. Do not include passwords, access tokens, full account numbers, or other secrets in chat.
 
-## Supported Models
+## Configure a compatible endpoint
 
-- **Google Gemini:** Our primary integration for high-speed financial analysis.
-- **OpenCode Zen:** Access to a curated set of models through the [OpenCode Zen](https://opencode.ai/docs/zen/) gateway.
-- **OpenCode Go:** A low-cost subscription giving access to popular open coding models through the [OpenCode Go](https://opencode.ai/docs/go/) gateway.
+Sprout uses one AI SDK provider for OpenAI-compatible chat-completions endpoints. Configure the endpoint URL, API key, and both model identifiers; there is no provider-type selector. The URL must be the API base URL, not the full `/chat/completions` path.
 
-Select the provider to use with the `sprout_server_prompt_type` environment variable (`gemini`, `opencode-zen`, or `opencode-go`).
+!!! warning "Update Existing AI Configuration"
 
-## Setup Guide: Gemini
+    Existing configurations that use `server.prompt.type`, `server.prompt.gemini`, or `server.prompt.openCode` will not be migrated automatically. Copy their endpoint, key, and model values to `server.prompt.baseUrl`, `server.prompt.apiKey`, `server.prompt.chatModel`, and `server.prompt.overviewModel` before restarting after upgrade.
 
-To use Gemini, you must generate an API key from Google AI Studio.
+| Variable                                | Required | Default          | Description                                                                 |
+| --------------------------------------- | -------- | ---------------- | --------------------------------------------------------------------------- |
+| `sprout_server_prompt_baseUrl`          | Yes      |                  | OpenAI-compatible API base URL, such as a hosted provider's `/v1` endpoint. |
+| `sprout_server_prompt_apiKey`           | Yes      |                  | API key sent as a bearer token.                                             |
+| `sprout_server_prompt_chatModel`        | Yes      |                  | Model identifier for conversations.                                         |
+| `sprout_server_prompt_overviewModel`    | Yes      |                  | Model identifier for generated overviews. Can match the conversation model. |
+| `sprout_server_prompt_requestTimeoutMs` | No       | `180000` (3 min) | Maximum time Sprout waits for a response before aborting generation.        |
 
-### 1. Generate your API Key
+Review the configured endpoint carefully: Sprout sends financial context and conversation messages to it. See [AI configuration](../developer/configuration.md#ai).
 
-1. Sign in to [Google AI Studio](https://aistudio.google.com/app/apikey).
-2. If this is your first time, accept the **Generative AI Terms of Service**.
-3. Click **Create API Key**.
-4. Choose **Create API key in a new project**.
-5. Copy the generated key (it starts with `AIza...`).
+### Google Gemini with AI Studio
 
-### 2. Connect to Sprout
+**Prerequisites:** A Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
 
-1. Configure [Sprout's runtime environment variable](../developer/configuration.md#ai) to include the key you've generated and restart sprout.
+1. In AI Studio, create an API key and copy it.
+2. Set these values in Sprout's configuration, then restart Sprout:
 
-## Setup Guide: OpenCode Zen / Go
+    ```yaml title="sprout.config.yml" linenums="1"
+    server:
+        prompt:
+            baseUrl: https://generativelanguage.googleapis.com/v1beta/openai
+            apiKey: YOUR_GEMINI_API_KEY
+            chatModel: gemini-3.8-flash
+            overviewModel: gemini-3.5-flash-lite
+    ```
 
-OpenCode Zen and OpenCode Go expose an OpenAI compatible API. Sprout reuses the same provider implementation for both, so setup only differs by the key and gateway.
+### OpenCode Go
 
-### 1. Generate your API Key
+**Prerequisites:** An [OpenCode Go](https://opencode.ai/docs/go/) account and API key.
 
-1. Sign in to [OpenCode Zen](https://opencode.ai/auth).
-2. Add billing details (for Zen) or subscribe to Go.
-3. Copy your API key.
+1. Create or copy your API key from OpenCode.
+2. Set these values in Sprout's configuration, then restart Sprout:
 
-### 2. Connect to Sprout
+    ```yaml title="sprout.config.yml" linenums="1"
+    server:
+        prompt:
+            baseUrl: https://opencode.ai/zen/go/v1
+            apiKey: YOUR_OPENCODE_GO_API_KEY
+            chatModel: glm-5.3-flash
+            overviewModel: glm-5.3-flash
+    ```
 
-1. Set `sprout_server_prompt_type` to `opencode-zen` or `opencode-go`. This selects the gateway URL (Zen or Go) automatically.
-2. Set the shared API key with `sprout_server_prompt_openCode_key`.
-3. Optionally override the models with `sprout_server_prompt_openCode_chatModel` and `sprout_server_prompt_openCode_overviewModel`.
-4. Restart sprout.
-
-!!! note "OpenAI Compatible Models Only"
-
-    Sprout communicates with the OpenCode gateways through their `/chat/completions` endpoint. Only models served through that OpenAI compatible endpoint (for example GLM, Kimi, DeepSeek, and MiniMax) are supported.
+Other providers can be configured the same way if they expose an OpenAI-compatible chat-completions endpoint. Native APIs with a different protocol are not supported by this adapter.

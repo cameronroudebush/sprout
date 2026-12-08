@@ -62,10 +62,16 @@ export class ChatController {
     const chat = await new ChatHistory(user, ChatHistory.DEFAULT_MODEL_TEXT, "model", undefined, true).insert();
     this.sseService.sendToUser(user, SSEEventType.CHAT, chat);
 
-    const timeoutMs = 60000; // 60 Seconds
+    const timeoutMs = Configuration.server.prompt.requestTimeoutMs ?? 180_000;
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    let timeoutError: RequestTimeoutException | undefined;
+    const abortController = new AbortController();
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutHandle = setTimeout(() => reject(new RequestTimeoutException("The request to the LLM timed out.")), timeoutMs);
+      timeoutHandle = setTimeout(() => {
+        timeoutError = new RequestTimeoutException("The request to the LLM timed out.");
+        abortController.abort(timeoutError);
+        reject(timeoutError);
+      }, timeoutMs);
     });
 
     try {
@@ -76,16 +82,17 @@ export class ChatController {
       if (chat.isThinking) await chat.update();
 
       // Race the generation against the timeout
-      return await Promise.race([model.generateChatContent(chat, data.timeframe, data.allowCharts ?? true), timeoutPromise]);
+      return await Promise.race([model.generateChatContent(chat, data.timeframe, data.allowCharts ?? true, true, abortController.signal), timeoutPromise]);
     } catch (error: any) {
+      const requestError = timeoutError ?? error;
       // If the timeout wins (or an unhandled error bubbles up), clean up the pending state
       if (chat.isThinking) {
         chat.isThinking = false;
-        chat.text = error?.message || "An unexpected timeout or error occurred.";
+        chat.text = requestError?.message || "An unexpected timeout or error occurred.";
         await chat.update();
         this.sseService.sendToUser(user, SSEEventType.CHAT, chat);
       }
-      throw error;
+      throw requestError;
     } finally {
       clearTimeout(timeoutHandle);
     }

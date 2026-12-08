@@ -4679,6 +4679,11 @@
               }
             ]
           },
+          "limit": {
+            "type": "number",
+            "description": "The credit or borrowing limit for this account, when provided by the institution.",
+            "nullable": true
+          },
           "type": {
             "description": "The type of this account to better separate it from the others.",
             "allOf": [

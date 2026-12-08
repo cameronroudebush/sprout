@@ -145,20 +145,16 @@ Settings that control how Sprout fetches data from external financial aggregator
 
 ## AI
 
-| YAML Key                               | Environment Variable                          | Default                    | Description                                                                                                  |
-| -------------------------------------- | --------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `server.prompt.maxChatHistory`         | `sprout_server_prompt_maxChatHistory`         | `10`                       | Number of previous chat messages to retain for context.                                                      |
-| `server.prompt.chatRateLimit.requests` | `sprout_server_prompt_chatRateLimit_requests` | `30`                       | Maximum chat requests allowed per user during the rate limit window.                                         |
-| `server.prompt.chatRateLimit.windowMs` | `sprout_server_prompt_chatRateLimit_windowMs` | `14400000` (4 hours)       | Duration of the per-user chat request limit window, in milliseconds.                                         |
-| `server.prompt.type`                   | `sprout_server_prompt_type`                   | `gemini`                   | The LLM provider to use. One of: [`gemini`, `opencode-zen`, `opencode-go`].                                  |
-| **Gemini**                             |                                               |                            |                                                                                                              |
-| `server.prompt.gemini.chatModel`       | `sprout_server_prompt_gemini_chatModel`       | `gemini-flash-latest`      | The model gemini should use for conversations.                                                               |
-| `server.prompt.gemini.overviewModel`   | `sprout_server_prompt_gemini_overviewModel`   | `gemini-flash-lite-latest` | The model gemini should use to generate overviews.                                                           |
-| `server.prompt.gemini.key`             | `sprout_server_prompt_gemini_key`             |                            | **Optional.** A global key to use to authenticate to gemini. If not given, chat features will not be enabled |
-| **OpenCode (Zen & Go)**                |                                               |                            |                                                                                                              |
-| `server.prompt.openCode.chatModel`     | `sprout_server_prompt_openCode_chatModel`     | `glm-5.3-flash`            | The OpenCode model to use for conversations. The gateway URL is derived from `server.prompt.type`.           |
-| `server.prompt.openCode.overviewModel` | `sprout_server_prompt_openCode_overviewModel` | `glm-5.3-flash`            | The OpenCode model to use to generate overviews.                                                             |
-| `server.prompt.openCode.key`           | `sprout_server_prompt_openCode_key`           |                            | **Optional.** The OpenCode API key. If not given, chat features will not be enabled.                         |
+| YAML Key                               | Variable                                      | Required | Default          | Description                                                                      |
+| -------------------------------------- | --------------------------------------------- | -------- | ---------------- | -------------------------------------------------------------------------------- |
+| `server.prompt.maxChatHistory`         | `sprout_server_prompt_maxChatHistory`         | No       | `10`             | Number of previous chat messages to retain for context.                          |
+| `server.prompt.chatRateLimit.requests` | `sprout_server_prompt_chatRateLimit_requests` | No       | `30`             | Maximum chat requests allowed per user during the rate limit window.             |
+| `server.prompt.chatRateLimit.windowMs` | `sprout_server_prompt_chatRateLimit_windowMs` | No       | `14400000` (4 h) | Duration of the per-user chat request limit window, in milliseconds.             |
+| `server.prompt.requestTimeoutMs`       | `sprout_server_prompt_requestTimeoutMs`       | No       | `180000` (3 min) | Maximum time, in milliseconds, to wait for a chat generation.                    |
+| `server.prompt.baseUrl`                | `sprout_server_prompt_baseUrl`                | Yes      | —                | OpenAI-compatible chat-completions base URL; do not include `/chat/completions`. |
+| `server.prompt.apiKey`                 | `sprout_server_prompt_apiKey`                 | Yes      | —                | API key sent as a bearer token.                                                  |
+| `server.prompt.chatModel`              | `sprout_server_prompt_chatModel`              | Yes      | —                | Model identifier for conversations.                                              |
+| `server.prompt.overviewModel`          | `sprout_server_prompt_overviewModel`          | Yes      | —                | Model identifier for generated overviews.                                        |
 
 ## Notifications
 

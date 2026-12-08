@@ -91,8 +91,12 @@ describe("CoreService", () => {
     const originals = {
       authType: server.auth.type,
       oidc: { ...server.auth.oidc, scopes: server.auth.oidc.scopes?.slice() },
-      promptType: server.prompt.type,
-      openCode: { ...server.prompt.openCode },
+      prompt: {
+        baseUrl: server.prompt.baseUrl,
+        apiKey: server.prompt.apiKey,
+        chatModel: server.prompt.chatModel,
+        overviewModel: server.prompt.overviewModel,
+      },
       jobs: server.jobs,
       demoMode: Configuration.isDemoMode,
       devBuild: Configuration.isDevBuild,
@@ -115,9 +119,9 @@ describe("CoreService", () => {
         allowNewUsers: false,
         scopes: ["openid", "profile"],
       });
-      server.prompt.type = "opencode-go";
-      Object.assign(server.prompt.openCode, {
-        key: "configured-key",
+      Object.assign(server.prompt, {
+        baseUrl: "https://opencode.ai/zen/go/v1",
+        apiKey: "configured-key",
         chatModel: "chat-model",
         overviewModel: "overview-model",
       });
@@ -179,8 +183,7 @@ describe("CoreService", () => {
     } finally {
       server.auth.type = originals.authType;
       Object.assign(server.auth.oidc, originals.oidc);
-      server.prompt.type = originals.promptType;
-      Object.assign(server.prompt.openCode, originals.openCode);
+      Object.assign(server.prompt, originals.prompt);
       server.jobs = originals.jobs;
       Configuration.isDemoMode = originals.demoMode;
       Configuration.isDevBuild = originals.devBuild;

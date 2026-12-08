@@ -1,7 +1,6 @@
 import { ChatPromptService, WeeklyEmailSummaryData } from "@backend/chat/chat.prompt.service";
+import { resolveChatProviderConfig } from "@backend/chat/model/chat.config.model";
 import { ChatModelType, ChatProvider } from "@backend/chat/provider/chat.provider";
-import { GeminiChatProvider } from "@backend/chat/provider/gemini.chat.provider";
-import { OpenCodeChatProvider } from "@backend/chat/provider/open-code.chat.provider";
 import { Configuration } from "@backend/config/core";
 import { SSEService } from "@backend/sse/sse.service";
 import { User } from "@backend/user/model/user.model";
@@ -21,17 +20,11 @@ export class ChatService {
    *  models to be used for chat while overviews can use more basic ones, if configured so. By default, they use the same.
    */
   async getModel(user: User, modelType: ChatModelType = "chat"): Promise<ChatProvider> {
-    const prompt = Configuration.server.prompt;
-
-    switch (prompt.type) {
-      case "gemini":
-        return new GeminiChatProvider(this.sseService, this.promptBuilder, user, modelType);
-      case "opencode-zen":
-      case "opencode-go":
-        return new OpenCodeChatProvider(this.sseService, this.promptBuilder, user, modelType, prompt.type);
-      default:
-        throw new InternalServerErrorException("Invalid LLM model configured");
+    const config = resolveChatProviderConfig(Configuration.server.prompt);
+    if (!config.enabled) {
+      throw new InternalServerErrorException("Invalid LLM model configuration");
     }
+    return new ChatProvider(this.sseService, this.promptBuilder, user, modelType);
   }
 
   /** Generates a short, non-persisted email narrative with the configured overview model. */

@@ -1,10 +1,17 @@
 import { TimeZone } from "@backend/config/model/tz";
 import { ConsoleLogger, type ConsoleLoggerOptions, Injectable, LogLevel, Optional, Scope } from "@nestjs/common";
 
+type PendingDebugLog = {
+  count: number;
+  timeout: ReturnType<typeof setTimeout>;
+  message: (count: number) => string;
+};
+
 /** A custom logger to use with NestJS to improve our logging capabilities */
 @Injectable({ scope: Scope.TRANSIENT })
 export class SproutLogger extends ConsoleLogger {
   static contextsToIgnore = ["InstanceLoader", "RoutesResolver", "RouterExplorer", "NestFactory", "NestApplication"];
+  private static readonly pendingDebugLogs = new Map<string, PendingDebugLog>();
 
   constructor(@Optional() context?: string, @Optional() options?: ConsoleLoggerOptions) {
     super(context ?? "Sprout", options ?? {});
@@ -27,6 +34,19 @@ export class SproutLogger extends ConsoleLogger {
   /** Logs a success message in green. */
   success(message: string): void {
     this.log(this.applyColor(message, "green"));
+  }
+
+  /** Debounces repeated debug entries by key and logs a caller-formatted burst summary. */
+  debugDebounced(key: string, message: (count: number) => string, debounceMs = 500): void {
+    const pending = SproutLogger.pendingDebugLogs.get(key);
+    if (pending) clearTimeout(pending.timeout);
+
+    const count = (pending?.count ?? 0) + 1;
+    const timeout = setTimeout(() => {
+      this.debug(message(count));
+      SproutLogger.pendingDebugLogs.delete(key);
+    }, debounceMs);
+    SproutLogger.pendingDebugLogs.set(key, { count, timeout, message });
   }
 
   override log(...args: any[]): void {

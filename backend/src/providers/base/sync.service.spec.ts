@@ -232,7 +232,7 @@ describe("ProviderSyncService", () => {
       const txWithIdOnly = Transaction.fromPlain({ id: "tx-local-1", amount: -20, description: "", account: TestEntities.account });
       txWithIdOnly.update = vi.fn().mockResolvedValue(txWithIdOnly);
 
-      const account = { ...TestEntities.account, isInvestment: true };
+      const account = { ...TestEntities.account, isInvestment: true, limit: 5000 };
 
       mockProvider.get.mockResolvedValue([
         {
@@ -249,6 +249,7 @@ describe("ProviderSyncService", () => {
 
       expect(AccountHistory.insertForAccount).toHaveBeenCalled();
       expect(mockAccountInDb.balance).toBe(1000);
+      expect(mockAccountInDb.limit).toBe(5000);
       expect(mockAccountInDb.update).toHaveBeenCalled();
     });
 

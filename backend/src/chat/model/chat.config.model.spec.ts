@@ -1,59 +1,49 @@
 import { setupTests } from "@backend/test/helpers.js";
 setupTests();
 
-import { ChatConfig, GeminiConfig, OpenCodeConfig } from "@backend/chat/model/chat.config.model.js";
+import { ChatConfig, resolveChatProviderConfig } from "@backend/chat/model/chat.config.model.js";
 
 describe("ChatConfig", () => {
-  it("should evaluate enabled correctly depending on the active provider key", () => {
+  it("requires endpoint, API key, chat model, and overview model", () => {
     const config = new ChatConfig();
     expect(config.enabled).toBe(false);
 
-    config.gemini.key = "";
+    config.baseUrl = "https://api.example.com/v1";
+    config.apiKey = "test-key";
+    config.chatModel = "chat-model";
     expect(config.enabled).toBe(false);
 
-    config.gemini.key = "test-key";
-    expect(config.enabled).toBe(true);
-
-    config.type = "opencode-zen";
-    expect(config.enabled).toBe(false);
-    config.openCode.key = "zen-key";
-    expect(config.enabled).toBe(true);
-    expect(config.openCode.key).toBe("zen-key");
-
-    config.type = "opencode-go";
+    config.overviewModel = "overview-model";
     expect(config.enabled).toBe(true);
   });
 
-  it("should resolve the provider block for every supported type", () => {
-    const config = new ChatConfig();
-
-    config.type = "gemini";
-    expect(config.provider).toBe(config.gemini);
-
-    config.type = "opencode-zen";
-    expect(config.provider).toBe(config.openCode);
-
-    config.type = "opencode-go";
-    expect(config.provider).toBe(config.openCode);
-
-    config.type = "invalid" as any;
-    expect(config.provider).toBeUndefined();
-    expect(config.enabled).toBe(false);
+  it("recognizes OpenCode endpoints for gateway session headers", () => {
+    expect(
+      resolveChatProviderConfig({
+        baseUrl: "https://opencode.ai/zen/go/v1",
+        apiKey: "test-key",
+        chatModel: "chat-model",
+        overviewModel: "overview-model",
+      }).isOpenCode,
+    ).toBe(true);
+    expect(
+      resolveChatProviderConfig({
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "test-key",
+        chatModel: "chat-model",
+        overviewModel: "overview-model",
+      }).isOpenCode,
+    ).toBe(false);
   });
 
-  it("should default values properly", () => {
-    const gemini = new GeminiConfig();
-    expect(gemini.chatModel).toBeTruthy();
-    expect(gemini.overviewModel).toBeTruthy();
-
-    const openCode = new OpenCodeConfig();
-    expect(openCode.chatModel).toBeTruthy();
-    expect(openCode.overviewModel).toBeTruthy();
-
+  it("should retain chat limits and start disabled without endpoint settings", () => {
     const chat = new ChatConfig();
     expect(chat.maxChatHistory).toBe(10);
     expect(chat.chatRateLimit).toMatchObject({ requests: 30, windowMs: 14_400_000 });
-    expect(chat.type).toBe("gemini");
-    expect(chat.openCode).toBeInstanceOf(OpenCodeConfig);
+    expect(chat.requestTimeoutMs).toBe(180_000);
+    expect(chat.baseUrl).toBe("");
+    expect(chat.chatModel).toBe("");
+    expect(chat.overviewModel).toBe("");
+    expect(chat.enabled).toBe(false);
   });
 });

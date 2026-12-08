@@ -18,17 +18,21 @@ describe("EmailService", () => {
   let cashFlowService: vi.Mocked<CashFlowService>;
   let chatService: vi.Mocked<ChatService>;
   const user = TestEntities.user;
-  const originalPromptType = Configuration.server.prompt.type;
   const originalPromptEnabled = Configuration.server.prompt.enabled;
-  const originalGeminiKey = Configuration.server.prompt.gemini.key;
-  const originalOpenCodeKey = Configuration.server.prompt.openCode.key;
+  const originalPromptSettings = {
+    baseUrl: Configuration.server.prompt.baseUrl,
+    apiKey: Configuration.server.prompt.apiKey,
+    chatModel: Configuration.server.prompt.chatModel,
+    overviewModel: Configuration.server.prompt.overviewModel,
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    Configuration.server.prompt.type = "gemini";
     (Configuration.server.prompt as any).enabled = false;
-    Configuration.server.prompt.gemini.key = "";
-    Configuration.server.prompt.openCode.key = "";
+    Configuration.server.prompt.baseUrl = "";
+    Configuration.server.prompt.apiKey = "";
+    Configuration.server.prompt.chatModel = "";
+    Configuration.server.prompt.overviewModel = "";
 
     mailerService = {
       verifyAllTransporters: vi.fn().mockResolvedValue(undefined),
@@ -56,10 +60,8 @@ describe("EmailService", () => {
   });
 
   afterEach(() => {
-    Configuration.server.prompt.type = originalPromptType;
     (Configuration.server.prompt as any).enabled = originalPromptEnabled;
-    Configuration.server.prompt.gemini.key = originalGeminiKey;
-    Configuration.server.prompt.openCode.key = originalOpenCodeKey;
+    Object.assign(Configuration.server.prompt, originalPromptSettings);
   });
 
   describe("onModuleInit", () => {
@@ -96,7 +98,10 @@ describe("EmailService", () => {
 
     it("should generate a short summary from weekly spending data when prompting is configured", async () => {
       (Configuration.server.prompt as any).enabled = true;
-      Configuration.server.prompt.gemini.key = "test-key";
+      Configuration.server.prompt.baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+      Configuration.server.prompt.apiKey = "test-key";
+      Configuration.server.prompt.chatModel = "gemini-3.8-flash";
+      Configuration.server.prompt.overviewModel = "gemini-3.5-flash-lite";
       const transactions = [
         { ...TestEntities.transaction, amount: -20, category: { name: "Groceries" } },
         { ...TestEntities.transaction, amount: -10, category: { name: "Groceries" } },
@@ -126,7 +131,10 @@ describe("EmailService", () => {
 
     it("should continue without a summary if AI generation fails", async () => {
       (Configuration.server.prompt as any).enabled = true;
-      Configuration.server.prompt.gemini.key = "test-key";
+      Configuration.server.prompt.baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+      Configuration.server.prompt.apiKey = "test-key";
+      Configuration.server.prompt.chatModel = "gemini-3.8-flash";
+      Configuration.server.prompt.overviewModel = "gemini-3.5-flash-lite";
       chatService.generateWeeklyEmailSummary.mockRejectedValue(new Error("AI unavailable"));
 
       const content = await service.getWeeklyEmailContent(user);

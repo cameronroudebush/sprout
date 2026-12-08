@@ -142,6 +142,7 @@ export class ProviderSyncService {
         // Update Current Account Balances
         accountInDB.balance = data.account.balance;
         accountInDB.availableBalance = data.account.availableBalance;
+        accountInDB.limit = data.account.limit;
         await accountInDB.update();
 
         if (data.account.institution.hasError) institutionErrors.add(data.account.institution.name);

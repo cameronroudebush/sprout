@@ -40,5 +40,28 @@ describe("SSEService", () => {
 
       await promise;
     });
+
+    it("debounces repeated send logs without dropping SSE events", async () => {
+      vi.useFakeTimers();
+      const debug = vi.spyOn((service as any).logger, "debug").mockImplementation(() => undefined);
+      const received: MessageEvent[] = [];
+      const subscription = service.subscribe(user1).subscribe((event) => received.push(event));
+
+      try {
+        service.sendToUser(user1, SSEEventType.CHAT, { id: "first" } as any);
+        service.sendToUser(user1, SSEEventType.CHAT, { id: "second" } as any);
+
+        await vi.advanceTimersByTimeAsync(0);
+        expect(received).toHaveLength(2);
+        expect(debug).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(500);
+        expect(debug).toHaveBeenCalledOnce();
+        expect(debug).toHaveBeenCalledWith(`Sending 2 SSE event(s) to ${user1.username} on '${SSEEventType.CHAT}'`);
+      } finally {
+        subscription.unsubscribe();
+        vi.useRealTimers();
+      }
+    });
   });
 });

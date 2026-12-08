@@ -106,6 +106,7 @@ export class CoinbaseProviderService extends ProviderBase<void, void, void, Coin
 
       existingAccount.balance = updatedAccount.balance;
       existingAccount.availableBalance = updatedAccount.availableBalance;
+      existingAccount.limit = updatedAccount.limit;
       existingAccount.currency = "USD";
 
       const syncData = accountsOnly

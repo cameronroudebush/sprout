@@ -21,7 +21,7 @@ export class Colors {
   /** Color options that can be used for the links */
   //prettier-ignore
   static colors = [
-    "#1F78B4", "#B2DF8A", "#FB9A99", "#FDBF6F", "#FF7F00",
+    "#B2DF8A", "#FB9A99", "#FDBF6F", "#FF7F00",
     "#CAB2D6", "#6A3D9A", "#FFFF99", "#B15928", "#3F51B5",
     "#009688", "#FF9800", "#E91E63", "#8BC34A", "#9C27B0",
     "#795548", "#CDDC39", "#A52A2A", "#800000", "#FFD700",

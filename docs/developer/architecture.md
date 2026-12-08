@@ -65,7 +65,7 @@ sprout/
 │   │   ├── auth/             # Authentication, JWT, OIDC, password hashing, auth guards
 │   │   ├── cash-flow/        # Income vs expense analysis, metrics, and forecasting
 │   │   ├── category/         # Category taxonomy, transaction rules, and classification
-│   │   ├── chat/             # Gemini AI chat agent interface & tool calling
+│   │   ├── chat/             # Provider-neutral AI chat and financial prompt context
 │   │   ├── config/           # App configuration settings, environment resolution
 │   │   ├── core/             # Cross-cutting concerns, decorators, base jobs, middleware
 │   │   ├── database/         # TypeORM entities, migrations, and SQLite setup
@@ -162,6 +162,11 @@ The backend is built with [NestJS](https://nestjs.com/) in TypeScript, utilizing
         - **Local Auth**: Username/password with bcrypt password hashing and JWT sessions stored in an HTTP-only `id` cookie.
         - **OIDC / SSO**: OpenID Connect authorization code flow with discovery endpoint resolution, token exchange, and optional token introspection.
     - **API Keys**: Users can rotate a personal API key in Settings and authenticate protected API requests with the `X-API-Key` header. Backend stores only a SHA-256 hash; newly rotated keys are returned once and kept only in the settings page until navigation.
+
+9. **AI Chat (`backend/src/chat/`)**:
+    - `ChatPromptService` assembles trusted instructions separately from financial context and saved conversation history. It scopes data to the user, pseudonymizes identifiers, includes archived accounts with a stale-data marker, and redacts historical UUID references absent from the current context.
+    - `ChatProvider` owns shared prompting, streaming, retries, response persistence, and SSE updates. It uses AI SDK `generateText`/`streamText` with `@ai-sdk/openai-compatible` for the configured OpenAI-compatible endpoint.
+    - The endpoint URL, API key, and chat/overview model identifiers are configured directly. Requests to `opencode.ai` also receive its pseudonymous session-routing headers automatically.
 
 ---
 

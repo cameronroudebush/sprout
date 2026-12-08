@@ -540,6 +540,33 @@ describe("PlaidProviderService", () => {
       const priv = service as any;
       const account = TestEntities.account;
 
+      const availableBalanceAccount = await priv.mapToSproutAccount(
+        {
+          account_id: "checking",
+          name: "Checking",
+          type: PlaidAccountType.Depository,
+          balances: { current: 120, available: 100, limit: 5000, iso_currency_code: "USD" },
+        },
+        undefined,
+        user,
+        TestEntities.institution,
+      );
+      expect(availableBalanceAccount.availableBalance).toBe(100);
+      expect(availableBalanceAccount.limit).toBe(5000);
+
+      const liabilityWithAvailableBalance = await priv.mapToSproutAccount(
+        {
+          account_id: "credit",
+          name: "Credit",
+          type: PlaidAccountType.Credit,
+          balances: { current: 120, available: 100, iso_currency_code: "USD" },
+        },
+        undefined,
+        user,
+        TestEntities.institution,
+      );
+      expect(liabilityWithAvailableBalance.availableBalance).toBe(-100);
+
       const liability = await priv.mapToSproutAccount(
         { account_id: "credit", name: "Credit", type: PlaidAccountType.Credit, balances: { current: undefined, iso_currency_code: undefined } },
         undefined,

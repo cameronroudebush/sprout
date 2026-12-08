@@ -8,12 +8,23 @@ extension ChatHistoryExtensions on String {
   }) {
     if (accounts.isEmpty) return this;
 
+    // Account names receive their own emphasis below. Remove emphasis wrapping
+    // any larger phrase containing an account ID to avoid nested Markdown spans.
+    var source = replaceAllMapped(
+      RegExp(r'\*\*([^*\n]*@[a-zA-Z0-9\-]+[^*\n]*)\*\*'),
+      (match) => match.group(1)!,
+    );
+    source = source.replaceAllMapped(
+      RegExp(r'__([^_\n]*@[a-zA-Z0-9\-]+[^_\n]*)__'),
+      (match) => match.group(1)!,
+    );
+
     final idMap = {for (var acc in accounts) acc.id: acc.name};
 
     // Matches `@` mentions or word tokens containing alphanumeric chars and dashes
     final pattern = RegExp(r'`?(@[a-zA-Z0-9\-]+|\b[a-zA-Z0-9\-]+\b)`?');
 
-    final formatted = splitMapJoin(
+    final formatted = source.splitMapJoin(
       pattern,
       onMatch: (Match match) {
         final fullMatch = match.group(0)!;

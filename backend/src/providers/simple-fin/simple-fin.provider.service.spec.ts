@@ -373,6 +373,7 @@ describe("SimpleFINProviderService", () => {
 
       expect(result).toBeTruthy();
       expect(result.balance).toBe(50);
+      expect(result.limit).toBe(100);
     });
 
     it("should extract holdings and transactions from the raw payload", async () => {

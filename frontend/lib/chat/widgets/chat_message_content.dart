@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +15,7 @@ import 'package:sprout/shared/models/extensions/currency_extensions.dart';
 import 'package:sprout/user/user_config_provider.dart';
 
 /// Renders message text using GPT markdown with account and currency de-identification.
-class ChatMessageContent extends ConsumerStatefulWidget {
+class ChatMessageContent extends ConsumerWidget {
   final String text;
   final bool isAi;
   final Color? textColor;
@@ -32,93 +31,14 @@ class ChatMessageContent extends ConsumerStatefulWidget {
       this.showAccountIcons = false});
 
   @override
-  ConsumerState<ChatMessageContent> createState() => _ChatMessageContentState();
-}
-
-class _ChatMessageContentState extends ConsumerState<ChatMessageContent> {
-  Timer? _timer;
-  String _displayedText = '';
-  String _targetText = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _targetText = widget.text;
-
-    // If it's not AI, or if text is already populated when mounted (historical messages), don't animate.
-    if (!widget.isAi || widget.text.isNotEmpty) {
-      _displayedText = widget.text;
-    } else {
-      _startTypingLoop();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant ChatMessageContent oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.text != oldWidget.text) {
-      _targetText = widget.text;
-
-      if (!widget.isAi) {
-        _displayedText = widget.text;
-      } else {
-        _startTypingLoop();
-      }
-    }
-  }
-
-  void _startTypingLoop() {
-    if (_timer?.isActive ?? false) return;
-
-    // Increased timer interval slightly for smoother progression (20ms ≈ 50 fps)
-    _timer = Timer.periodic(const Duration(milliseconds: 20), (timer) {
-      if (_displayedText.length < _targetText.length) {
-        setState(() {
-          // Detect any code block start early (as soon as ``` streams in)
-          final openFence = _targetText.indexOf('```', _displayedText.length);
-          if (openFence != -1 && openFence == _displayedText.length) {
-            final closeFence = _targetText.indexOf('```', openFence + 3);
-            if (closeFence != -1) {
-              // Smoothly step through code blocks instead of jumping instantly
-              _displayedText = _targetText.substring(
-                  0, (_displayedText.length + 5).clamp(0, closeFence + 3));
-              return;
-            } else {
-              // Smoothly step towards end while fence remains unclosed
-              _displayedText = _targetText.substring(
-                  0, (_displayedText.length + 5).clamp(0, _targetText.length));
-              return;
-            }
-          }
-
-          final diff = _targetText.length - _displayedText.length;
-          // Capped maximum step size to prevent sudden text jumps
-          final step = diff > 100 ? 2 : 1;
-          final nextLength =
-              (_displayedText.length + step).clamp(0, _targetText.length);
-          _displayedText = _targetText.substring(0, nextLength);
-        });
-      } else {
-        timer.cancel();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final userConfigAsync = ref.watch(userConfigProvider);
     final accountsAsync = ref.watch(accountsProvider);
     final theme = Theme.of(context);
 
     // If accounts are still loading, don't render the text yet to avoid flashing raw IDs
     return accountsAsync.when(
-      loading: () => widget.showTypingWhenLoading
+      loading: () => showTypingWhenLoading
           ? const TypingIndicator()
           : const SizedBox.shrink(),
       error: (err, _) =>
@@ -126,22 +46,22 @@ class _ChatMessageContentState extends ConsumerState<ChatMessageContent> {
       data: (accountState) {
         final isPrivate = userConfigAsync.value?.privateMode ?? false;
         final accounts = accountState.accounts;
-        final showAccountIcons = widget.showAccountIcons &&
+        final shouldShowAccountIcons = showAccountIcons &&
             ref.watch(secureConfigProvider).value?.brandFetchClientId != null;
-        final accountIconIds = showAccountIcons
+        final accountIconIds = shouldShowAccountIcons
             ? accounts.map((account) => account.id).toSet()
             : <String>{};
-        final accountsById = showAccountIcons
+        final accountsById = shouldShowAccountIcons
             ? {for (final account in accounts) account.id: account}
             : <String, Account>{};
 
-        String processedText = _displayedText.deIdentifyAccounts(
+        String processedText = text.deIdentifyAccounts(
           accounts,
           accountIconIds: accountIconIds,
         );
         final finalText =
             isPrivate ? processedText.deIdentifyCurrency() : processedText;
-        final effectiveColor = widget.textColor ?? theme.colorScheme.onSurface;
+        final effectiveColor = textColor ?? theme.colorScheme.onSurface;
         final markdownStyle = TextStyle(color: effectiveColor, fontSize: 14);
         final markdownTheme = GptMarkdownTheme.of(context);
         final styledMarkdownTheme = markdownTheme.copyWith(

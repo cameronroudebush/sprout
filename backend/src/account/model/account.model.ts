@@ -43,6 +43,10 @@ export class Account extends DatabaseBase {
   /** The current balance of the account */
   @DatabaseDecorators.numericColumn({ nullable: false })
   balance: number;
+  /** The credit or borrowing limit for this account, when provided by the institution. */
+  @DatabaseDecorators.numericColumn({ nullable: true })
+  @ApiProperty({ required: false, nullable: true, type: Number })
+  limit?: number;
   /** The available balance to this account */
   @DatabaseDecorators.numericColumn({ nullable: false })
   @ApiHideProperty()
@@ -98,6 +102,7 @@ export class Account extends DatabaseBase {
     type: Account["type"],
     currency: string,
     subType?: AccountSubType,
+    limit?: number,
   ) {
     super();
     this.name = name;
@@ -109,6 +114,7 @@ export class Account extends DatabaseBase {
     this.type = type;
     this.currency = currency;
     this.subType = subType;
+    this.limit = limit;
     this.providerAccountId = providerAccountId;
   }
 

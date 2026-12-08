@@ -15,6 +15,7 @@ class Account {
   Account({
     required this.id,
     required this.provider,
+    this.limit,
     required this.type,
     this.subType,
     this.interestRate,
@@ -28,6 +29,9 @@ class Account {
   String id;
 
   ProviderTypeEnum provider;
+
+  /// The credit or borrowing limit for this account, when provided by the institution.
+  num? limit;
 
   /// The type of this account to better separate it from the others.
   AccountTypeEnum type;
@@ -70,6 +74,7 @@ class Account {
       other is Account &&
           other.id == id &&
           other.provider == provider &&
+          other.limit == limit &&
           other.type == type &&
           other.subType == subType &&
           other.interestRate == interestRate &&
@@ -84,6 +89,7 @@ class Account {
       // ignore: unnecessary_parenthesis
       (id.hashCode) +
       (provider.hashCode) +
+      (limit == null ? 0 : limit!.hashCode) +
       (type.hashCode) +
       (subType == null ? 0 : subType!.hashCode) +
       (interestRate == null ? 0 : interestRate!.hashCode) +
@@ -95,12 +101,17 @@ class Account {
 
   @override
   String toString() =>
-      'Account[id=$id, provider=$provider, type=$type, subType=$subType, interestRate=$interestRate, isArchived=$isArchived, balance=$balance, name=$name, institution=$institution, extra=$extra]';
+      'Account[id=$id, provider=$provider, limit=$limit, type=$type, subType=$subType, interestRate=$interestRate, isArchived=$isArchived, balance=$balance, name=$name, institution=$institution, extra=$extra]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
     json[r'id'] = this.id;
     json[r'provider'] = this.provider;
+    if (this.limit != null) {
+      json[r'limit'] = this.limit;
+    } else {
+      json[r'limit'] = null;
+    }
     json[r'type'] = this.type;
     if (this.subType != null) {
       json[r'subType'] = this.subType;
@@ -165,6 +176,7 @@ class Account {
       return Account(
         id: mapValueOfType<String>(json, r'id')!,
         provider: ProviderTypeEnum.fromJson(json[r'provider'])!,
+        limit: json[r'limit'] == null ? null : num.parse('${json[r'limit']}'),
         type: AccountTypeEnum.fromJson(json[r'type'])!,
         subType: AccountSubTypeEnum.fromJson(json[r'subType']),
         interestRate: json[r'interestRate'] == null

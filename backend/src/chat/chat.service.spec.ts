@@ -3,27 +3,12 @@ setupTests();
 
 import { ChatPromptService } from "@backend/chat/chat.prompt.service.js";
 import { ChatService } from "@backend/chat/chat.service.js";
-import { GeminiChatProvider } from "@backend/chat/provider/gemini.chat.provider.js";
-import { OpenCodeChatProvider } from "@backend/chat/provider/open-code.chat.provider.js";
+import { ChatProvider } from "@backend/chat/provider/chat.provider.js";
 import { Configuration } from "@backend/config/core.js";
 import { SSEService } from "@backend/sse/sse.service.js";
 import { TestEntities } from "@backend/test/entities.js";
 import { InternalServerErrorException } from "@nestjs/common";
 import { Mocked } from "vitest";
-
-const mockModels = {
-  countTokens: vi.fn(),
-  generateContent: vi.fn(),
-  generateContentStream: vi.fn(),
-};
-
-vi.mock("@google/genai", () => {
-  return {
-    GoogleGenAI: class MockGoogleGenAI {
-      models = mockModels;
-    },
-  };
-});
 
 describe("ChatService", () => {
   let service: ChatService;
@@ -38,43 +23,37 @@ describe("ChatService", () => {
     promptBuilder = {} as unknown as Mocked<ChatPromptService>;
 
     service = new ChatService(sseService, promptBuilder);
-    Configuration.server.prompt.type = "gemini";
+    Configuration.server.prompt.baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+    Configuration.server.prompt.apiKey = "test-gemini-key";
+    Configuration.server.prompt.chatModel = "gemini-chat-model";
+    Configuration.server.prompt.overviewModel = "gemini-overview-model";
   });
 
-  afterEach(() => {
-    Configuration.server.prompt.type = "gemini";
-  });
-
-  it("should build a gemini provider using the configured chat model", async () => {
+  it("builds the provider using the configured chat model", async () => {
     const model = await service.getModel(user);
-    expect(model).toBeInstanceOf(GeminiChatProvider);
-    expect(model.modelName).toBe(Configuration.server.prompt.gemini.chatModel);
+    expect(model).toBeInstanceOf(ChatProvider);
+    expect(model.modelName).toBe("gemini-chat-model");
   });
 
-  it("should build a gemini provider using the configured overview model", async () => {
+  it("builds the provider using the configured overview model", async () => {
     const model = await service.getModel(user, "overview");
-    expect(model).toBeInstanceOf(GeminiChatProvider);
-    expect(model.modelName).toBe(Configuration.server.prompt.gemini.overviewModel);
+    expect(model).toBeInstanceOf(ChatProvider);
+    expect(model.modelName).toBe("gemini-overview-model");
   });
 
-  it("should build an OpenCode Zen provider", async () => {
-    Configuration.server.prompt.type = "opencode-zen";
-
-    const model = await service.getModel(user, "overview");
-    expect(model).toBeInstanceOf(OpenCodeChatProvider);
-    expect(model.modelName).toBe(Configuration.server.prompt.openCode.overviewModel);
-  });
-
-  it("should build an OpenCode Go provider", async () => {
-    Configuration.server.prompt.type = "opencode-go";
+  it("uses the custom endpoint model without selecting a provider type", async () => {
+    Configuration.server.prompt.baseUrl = "https://api.example.com/v1";
+    Configuration.server.prompt.apiKey = "custom-key";
+    Configuration.server.prompt.chatModel = "custom-chat-model";
+    Configuration.server.prompt.overviewModel = "custom-overview-model";
 
     const model = await service.getModel(user);
-    expect(model).toBeInstanceOf(OpenCodeChatProvider);
-    expect(model.modelName).toBe(Configuration.server.prompt.openCode.chatModel);
+    expect(model).toBeInstanceOf(ChatProvider);
+    expect(model.modelName).toBe("custom-chat-model");
   });
 
-  it("should throw for an unsupported provider type", async () => {
-    Configuration.server.prompt.type = "other" as any;
+  it("throws when required endpoint configuration is missing", async () => {
+    Configuration.server.prompt.baseUrl = "";
     await expect(service.getModel(user)).rejects.toThrow(InternalServerErrorException);
   });
 

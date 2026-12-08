@@ -1,4 +1,5 @@
 import { Account } from "@backend/account/model/account.model";
+import { resolveChatProviderConfig } from "@backend/chat/model/chat.config.model";
 import { Configuration } from "@backend/config/core";
 import type { ProviderBase } from "@backend/providers/base/core";
 import { PROVIDER_LIST_TOKEN } from "@backend/providers/model/constants";
@@ -61,7 +62,7 @@ export class CoreService {
     const deviceCleanup = userConfig.deviceCheck;
     const email = server.email;
     const prompt = server.prompt;
-    const activePrompt = prompt.type === "gemini" ? prompt.gemini : prompt.openCode;
+    const activePrompt = resolveChatProviderConfig(prompt);
     const retention = backup.gfs
       ? `${backup.gfs.dailyCount} daily, ${backup.gfs.weeklyCount} weekly, ${backup.gfs.monthlyCount} monthly, ${backup.gfs.quarterlyCount} quarterly, ${backup.gfs.yearlyCount} yearly`
       : "Default retention policy";
@@ -118,10 +119,10 @@ export class CoreService {
         "SMTP credentials": this.status(Boolean(email.user && email.pass), "Configured", "Missing", "missing"),
       }),
       prompt: this.dashboardRows({
-        Provider: prompt.type,
-        Service: this.status(Boolean(activePrompt?.key), "Configured", "Missing API key", "missing"),
-        "Conversation model": activePrompt?.chatModel,
-        "Overview model": activePrompt?.overviewModel,
+        Provider: activePrompt.providerName,
+        Service: this.status(activePrompt.enabled, "Configured", "Missing endpoint, API key, or model", "missing"),
+        "Conversation model": activePrompt.chatModel,
+        "Overview model": activePrompt.overviewModel,
         "Maximum chat history": prompt.maxChatHistory,
       }),
       oidc,

@@ -79,4 +79,26 @@ describe("SproutLogger", () => {
     consoleLog.mockRestore();
     vi.spyOn(SproutLogger.prototype, "log").mockImplementation(() => {});
   });
+
+  it("debounces debug messages per key and logs a burst summary", () => {
+    vi.useFakeTimers();
+    const logger = new SproutLogger("DebounceTest");
+    const debug = vi.spyOn(logger, "debug").mockImplementation(() => {});
+
+    try {
+      logger.debugDebounced("sse:user-a:CHAT", (count) => `sent ${count}`);
+      logger.debugDebounced("sse:user-a:CHAT", (count) => `sent ${count}`);
+      logger.debugDebounced("sse:user-b:CHAT", (count) => `sent ${count}`);
+
+      vi.advanceTimersByTime(499);
+      expect(debug).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(debug).toHaveBeenCalledTimes(2);
+      expect(debug).toHaveBeenCalledWith("sent 2");
+      expect(debug).toHaveBeenCalledWith("sent 1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

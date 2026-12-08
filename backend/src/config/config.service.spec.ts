@@ -280,9 +280,12 @@ describe("ConfigurationService", () => {
   });
 
   describe("dataConversion", () => {
-    it("should convert strings to boolean and arrays", () => {
+    it("should convert strings to boolean, numbers, and arrays", () => {
       expect((service as any).dataConversion("TRUE", false)).toBe(true);
       expect((service as any).dataConversion("false", true)).toBe(false);
+      expect((service as any).dataConversion("180000", 60_000)).toBe(180_000);
+      expect((service as any).dataConversion("not-a-number", 60_000)).toBe("not-a-number");
+      expect((service as any).dataConversion("", 60_000)).toBe("");
       expect((service as any).dataConversion("one, two, three", [])).toEqual(["one", "two", "three"]);
     });
   });

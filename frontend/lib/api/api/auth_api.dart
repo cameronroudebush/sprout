@@ -81,7 +81,7 @@ class AuthApi {
 
   /// Logout the user
   ///
-  /// Clears the session cookies any authentication that has happened.
+  /// Revokes the current session and clears its cookies.
   ///
   /// Note: This method returns the HTTP [Response].
   Future<Response> authControllerLogoutWithHttpInfo() async {
@@ -110,7 +110,7 @@ class AuthApi {
 
   /// Logout the user
   ///
-  /// Clears the session cookies any authentication that has happened.
+  /// Revokes the current session and clears its cookies.
   Future<void> authControllerLogout() async {
     final response = await authControllerLogoutWithHttpInfo();
     if (response.statusCode >= HttpStatus.badRequest) {

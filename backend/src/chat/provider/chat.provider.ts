@@ -1,101 +1,228 @@
 import { Colors } from "@backend/cash-flow/model/colors";
-import { ChatPromptService, WeeklyEmailSummaryData } from "@backend/chat/chat.prompt.service";
+import { ChatPromptService, WeeklyEmailSummaryData, type ChatPromptContent, type ChatPromptResult } from "@backend/chat/chat.prompt.service";
 import { ChatTimeframe } from "@backend/chat/model/api/chat.request.dto";
-import { ChatProviderType } from "@backend/chat/model/chat.config.model";
 import { ChatHistory } from "@backend/chat/model/chat.history.model";
 import { ChatOverview } from "@backend/chat/model/chat.overview.model";
 import { ChatOverviewPeriod, ChatOverviewType, isFutureChatOverviewPeriod, resolveChatOverviewPeriod } from "@backend/chat/model/chat.overview.type";
+import { resolveChatProviderConfig } from "@backend/chat/model/chat.config.model";
+import { Configuration } from "@backend/config/core";
 import { SSEEventType } from "@backend/sse/model/event.model";
 import { SSEService } from "@backend/sse/sse.service";
 import { User } from "@backend/user/model/user.model";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { generateText, streamText, type LanguageModel, type ModelMessage } from "ai";
 import { BadRequestException, InternalServerErrorException, Logger } from "@nestjs/common";
 import { ThrottlerException } from "@nestjs/throttler";
+import { createHash } from "crypto";
 
-/** The kind of generation that is being requested from a provider. */
+/** The kind of generation requested from the selected model. */
 export type ChatModelType = "chat" | "overview";
 
-/** A single role/parts block describing prompt content sent to an LLM. */
-export interface ChatPromptContent {
-  role: string;
-  parts: Array<{ text: string }>;
-}
-
-/** Prompt content plus the real-to-generic identifier map used for de-identification. */
-export interface ChatPromptResult {
-  contents: ChatPromptContent[];
-  idMap: Map<string, string>;
-}
-
-/**
- * Base class for every LLM provider. It centralizes all provider agnostic behavior
- *  (prompt orchestration, streaming over SSE, de-identification, chart colors, retries
- *  and overview persistence) so concrete providers only implement their transport layer.
- */
-export abstract class ChatProvider {
-  protected readonly logger: Logger;
-
+/** Chat prompting, streaming, persistence, and provider transport through the AI SDK. */
+export class ChatProvider {
+  private readonly logger: Logger;
+  private readonly model: LanguageModel;
+  private readonly typeName: string;
   private readonly overviewPromptBuilders: Record<ChatOverviewType, (period?: ChatOverviewPeriod) => Promise<ChatPromptResult>> = {
     [ChatOverviewType.accounts]: () => this.promptBuilder.buildDailyOverviewPrompt(this.user),
     [ChatOverviewType.holdings]: () => this.promptBuilder.buildHoldingsOverviewPrompt(this.user),
     [ChatOverviewType.budgets]: (period) => this.promptBuilder.buildBudgetOverviewPrompt(this.user, period?.year, period?.month),
   };
 
+  /** Configures the selected compatible endpoint and model for this user and request type. */
   constructor(
-    protected readonly sseService: SSEService,
-    protected readonly promptBuilder: ChatPromptService,
-    protected readonly user: User,
-    protected readonly modelType: ChatModelType,
-    providerType: ChatProviderType,
+    private readonly sseService: SSEService,
+    private readonly promptBuilder: ChatPromptService,
+    private readonly user: User,
+    modelType: ChatModelType,
   ) {
-    this.logger = new Logger(`service:chat:${providerType}`);
+    const config = resolveChatProviderConfig(Configuration.server.prompt);
+    this.logger = new Logger(`service:chat:${config.providerName}`);
+
+    if (!config.enabled) throw new BadRequestException("Configure baseUrl, apiKey, chatModel, and overviewModel to enable chat.");
+
+    let endpoint: URL;
+    try {
+      endpoint = new URL(config.baseUrl);
+      if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:") throw new Error("Unsupported endpoint protocol");
+    } catch {
+      throw new BadRequestException("The configured LLM baseUrl must be a valid HTTP or HTTPS URL.");
+    }
+
+    this.typeName = modelType === "overview" ? config.overviewModel : config.chatModel;
+
+    const headers: Record<string, string> = {};
+    if (config.isOpenCode) {
+      // OpenCode gateways use this stable, pseudonymous value for session routing and prompt caching.
+      headers["User-Agent"] = "sprout/1.0";
+      headers["x-opencode-session"] = createHash("sha256").update(`${user.id}:${modelType}`).digest("hex");
+    }
+
+    const provider = createOpenAICompatible({
+      name: "sprout",
+      baseURL: endpoint.toString().replace(/\/+$/, ""),
+      apiKey: config.apiKey,
+      headers,
+    });
+    this.model = provider.chatModel(this.typeName);
   }
 
-  /** The resolved model identifier used for outgoing requests. */
-  abstract get modelName(): string;
-
-  /** Counts the tokens the given prompt content will consume for this provider. */
-  abstract countTokens(contents: ChatPromptContent[]): Promise<number>;
-
-  /** Generates the full text response for the given prompt using the concrete provider. */
-  protected abstract generateContentRequest(contents: ChatPromptContent[]): Promise<string>;
-
-  /** Streams incremental text chunks for the given prompt using the concrete provider. */
-  protected abstract generateContentStreamRequest(contents: ChatPromptContent[]): AsyncIterable<string>;
-
-  /** Counts tokens and logs how many a content set is going to use. */
-  protected async logTokens(contents: ChatPromptContent[], messageType: string) {
-    const tokens = await this.countTokens(contents);
-    this.logger.debug(`Generating ${messageType} using ${this.modelName} with ${tokens} tokens.`);
+  /** Returns configured model identifier used in requests and persisted chat records. */
+  get modelName(): string {
+    return this.typeName;
   }
 
-  /** Estimates a token count from the serialized prompt, used by providers without a counting endpoint. */
-  protected estimateTokens(contents: ChatPromptContent[]): number {
+  /** Generates chat responses, progressively sending updates over SSE when enabled. */
+  async generateChatContent(chat: ChatHistory, timeframe: ChatTimeframe, allowCharts: boolean, stream = true, abortSignal?: AbortSignal): Promise<string> {
+    try {
+      chat.model = this.modelName;
+      const { contents, idMap } = await this.promptBuilder.buildChatPrompt(this.user, timeframe, allowCharts);
+      await this.logTokens(contents, "chat response");
+
+      let rawText = "";
+      let lastStreamUpdate = 0;
+      for await (const chunk of this.generateContentStream(contents, abortSignal)) {
+        if (!chunk) continue;
+        rawText += chunk;
+        chat.text = this.transformText(rawText, idMap);
+        if (stream && Date.now() - lastStreamUpdate >= 50) {
+          chat.isThinking = false;
+          this.sseService.sendToUser(this.user, SSEEventType.CHAT, chat);
+          lastStreamUpdate = Date.now();
+        }
+      }
+      return chat.text;
+    } catch (error) {
+      if (abortSignal?.aborted) throw error;
+      chat.isThinking = false;
+      chat.text = this.toUserError(error).message;
+      await chat.update();
+      this.sseService.sendToUser(this.user, SSEEventType.CHAT, chat);
+      throw error;
+    } finally {
+      if (!abortSignal?.aborted) {
+        chat.isThinking = false;
+        await chat.update();
+        this.sseService.sendToUser(this.user, SSEEventType.CHAT, chat);
+      }
+    }
+  }
+
+  /** Builds an overview prompt, generates its response, and inserts or updates its record. */
+  async generateOverview(overviewType: ChatOverviewType, requestedPeriod?: ChatOverviewPeriod): Promise<ChatOverview> {
+    const period = resolveChatOverviewPeriod(overviewType, requestedPeriod);
+    if (period && isFutureChatOverviewPeriod(period)) throw new BadRequestException("This overview cannot be requested for a future month.");
+
+    const { contents, idMap } = await this.overviewPromptBuilders[overviewType](period);
+    await this.logTokens(contents, `${overviewType} overview`);
+    const text = await this.generateContent(contents, idMap);
+
+    const year = period?.year ?? 0;
+    const month = period?.month ?? 0;
+    let overview = await ChatOverview.findOne({ where: { user: { id: this.user.id }, type: overviewType, year, month } });
+    if (overview) {
+      overview.text = text;
+      overview.time = new Date();
+      overview.model = this.modelName;
+      await overview.update();
+    } else {
+      overview = await new ChatOverview(this.user, text, overviewType, new Date(), this.modelName, year, month).insert();
+    }
+    return overview;
+  }
+
+  /** Generates a weekly email narrative without creating a chat overview record. */
+  async generateWeeklyEmailSummary(summary: WeeklyEmailSummaryData): Promise<string> {
+    const { contents, idMap } = await this.promptBuilder.buildWeeklyEmailSummaryPrompt(this.user, summary);
+    await this.logTokens(contents, "weekly email summary");
+    return this.generateContent(contents, idMap);
+  }
+
+  /** The AI SDK has no provider-neutral token-count endpoint; estimate across providers. */
+  async countTokens(contents: ChatPromptContent[]): Promise<number> {
+    return this.estimateTokens(contents);
+  }
+
+  /** Logs an estimated token count before sending a prompt. */
+  private async logTokens(contents: ChatPromptContent[], label: string): Promise<void> {
+    this.logger.debug(`Generating ${label} using ${this.modelName} with ${await this.countTokens(contents)} tokens.`);
+  }
+
+  /** Estimates token usage from serialized prompt size when provider counting is unavailable. */
+  private estimateTokens(contents: ChatPromptContent[]): number {
     return Math.ceil(JSON.stringify(contents).length / 4);
   }
 
-  /** Helper to apply dynamic string map replacement and chart color injection. */
-  protected transformText(rawText: string, idMap: Map<string, string>): string {
-    let transformed = rawText;
-    const sortedEntries = Array.from(idMap.entries()).sort((a, b) => b[1].length - a[1].length);
-    for (const [realName, genericId] of sortedEntries) transformed = transformed.replaceAll(genericId, realName);
-    return this.injectChartColors(transformed);
+  /** Generates text, retries temporary overloads, and restores de-identified names. */
+  private async generateContent(contents: ChatPromptContent[], idMap: Map<string, string>, maxRetries = 3): Promise<string> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const { text } = await generateText({ model: this.model, ...this.toPrompt(contents) });
+        const result = this.transformText(text ?? "", idMap);
+        if (!result) throw new InternalServerErrorException("Failed to process request to LLM.");
+        return result;
+      } catch (error) {
+        if (this.isOverloadedError(error) && attempt < maxRetries) {
+          const delay = attempt * 5000;
+          this.logger.warn(`Model overloaded (503). Retrying attempt ${attempt}/${maxRetries} in ${delay}ms...`);
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          continue;
+        }
+        this.throwProviderError(error);
+      }
+    }
+    throw new InternalServerErrorException("Failed to generate content: retry limit reached or invalid configuration.");
   }
 
-  /** Determines if the given error indicates the provider is temporarily overloaded. */
-  protected isOverloadedError(error: any): boolean {
+  /** Streams text chunks and retries when the provider reports temporary overload. */
+  private async *generateContentStream(contents: ChatPromptContent[], abortSignal?: AbortSignal, maxRetries = 3): AsyncIterable<string> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const { textStream } = streamText({ model: this.model, ...this.toPrompt(contents), abortSignal });
+        yield* textStream;
+        return;
+      } catch (error) {
+        if (abortSignal?.aborted) throw error;
+        if (this.isOverloadedError(error) && attempt < maxRetries) {
+          const delay = attempt * 5000;
+          this.logger.warn(`Model overloaded (503). Retrying attempt ${attempt}/${maxRetries} in ${delay}ms...`);
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          continue;
+        }
+        this.throwProviderError(error);
+      }
+    }
+  }
+
+  /** Maps quota and provider failures to exceptions suitable for chat callers. */
+  private throwProviderError(error: unknown): never {
+    if (this.isOverloadedError(error)) throw this.toUserError(error);
+    if (this.isQuotaError(error)) throw new ThrottlerException("You have exceeded your request quota. Try again later.");
+    throw this.toUserError(error);
+  }
+
+  /** Detects temporary overload responses across AI SDK and provider error shapes. */
+  private isOverloadedError(error: any): boolean {
+    const status = error?.statusCode ?? error?.status ?? error?.code;
     const message = this.extractErrorMessage(error) ?? error?.message;
-    return Boolean(error?.code === 503 || error?.status === 503 || error?.status === "UNAVAILABLE" || message?.includes("high demand"));
+    return Boolean(status === 503 || status === "503" || error?.status === "UNAVAILABLE" || message?.includes("high demand"));
   }
 
-  /** Determines if the given error indicates the caller exceeded their request quota. */
-  protected isQuotaError(error: any): boolean {
-    return Boolean(
-      error?.code === 429 || error?.status === 429 || error?.message?.includes("You exceeded your current quota") || error?.message?.includes("429"),
-    );
+  /** Detects provider quota responses so callers receive a throttling error. */
+  private isQuotaError(error: any): boolean {
+    const status = error?.statusCode ?? error?.status ?? error?.code;
+    return Boolean(status === 429 || status === "429" || error?.message?.includes("You exceeded your current quota") || error?.message?.includes("429"));
   }
 
-  /** Extracts a user-facing message from provider specific error shapes when possible. */
-  protected extractErrorMessage(error: any): string | undefined {
+  /** Extracts useful provider text from AI SDK response bodies and nested errors. */
+  private extractErrorMessage(error: any): string | undefined {
+    if (typeof error?.responseBody === "string") {
+      try {
+        return this.extractErrorMessage(JSON.parse(error.responseBody)) ?? error.responseBody;
+      } catch {
+        return error.responseBody;
+      }
+    }
     if (typeof error?.error?.message === "string") {
       const message = error.error.message.trim();
       if (message.startsWith("{")) {
@@ -118,142 +245,23 @@ export abstract class ChatProvider {
     return undefined;
   }
 
-  /** Converts provider-specific failures into a plain user-facing error. */
-  protected toUserError(error: unknown): Error {
+  /** Converts provider-specific errors into plain errors with user-facing messages. */
+  private toUserError(error: unknown): Error {
     if (error instanceof Error && !this.extractErrorMessage(error)) return error;
     const message = this.extractErrorMessage(error) ?? (typeof error === "string" ? error : (error as any)?.message);
     return new Error(message || "The chat provider failed to generate a response.");
   }
 
-  /** Executes a non-streamed generation with overload retries and shared error mapping. */
-  protected async generateContent(contents: ChatPromptContent[], idMap: Map<string, string>, maxRetries = 3): Promise<string> {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        const response = await this.generateContentRequest(contents);
-        const aiText = this.transformText(response ?? "", idMap);
-
-        if (!aiText) throw new InternalServerErrorException("Failed to process request to LLM.");
-        return aiText;
-      } catch (e: any) {
-        // Check if the error is a temporary 503 / High Demand issue
-        const isOverloaded = this.isOverloadedError(e);
-
-        if (isOverloaded && attempt < maxRetries) {
-          const delayMs = attempt * 5000; // Exponential backoff
-          this.logger.warn(`Model overloaded (503). Retrying attempt ${attempt}/${maxRetries} in ${delayMs}ms...`);
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-          continue; // Loop again
-        }
-
-        // Retries exhausted while the model is still overloaded: expose the provider's plain message.
-        if (isOverloaded) throw this.toUserError(e);
-
-        // If it's a quota error, surface a throttling exception to the caller
-        if (this.isQuotaError(e)) throw new ThrottlerException("You have exceeded your request quota. Try again later.");
-
-        throw this.toUserError(e);
-      }
-    }
-
-    throw new InternalServerErrorException("Failed to generate content: retry limit reached or invalid configuration.");
+  /** Restores de-identified names and injects chart colors into generated text. */
+  private transformText(rawText: string, idMap: Map<string, string>): string {
+    let text = rawText;
+    const entries = Array.from(idMap.entries()).sort((a, b) => b[1].length - a[1].length);
+    for (const [realName, genericId] of entries) text = text.replaceAll(genericId, realName);
+    return this.injectChartColors(text);
   }
 
-  /** Executes a streamed generation with the same bounded overload retry policy. */
-  protected async *generateContentStream(contents: ChatPromptContent[], maxRetries = 3): AsyncIterable<string> {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        for await (const chunk of this.generateContentStreamRequest(contents)) yield chunk;
-        return;
-      } catch (e: any) {
-        if (this.isOverloadedError(e) && attempt < maxRetries) {
-          const delayMs = attempt * 5000;
-          this.logger.warn(`Model overloaded (503). Retrying attempt ${attempt}/${maxRetries} in ${delayMs}ms...`);
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-          continue;
-        }
-
-        if (this.isOverloadedError(e)) throw this.toUserError(e);
-        if (this.isQuotaError(e)) throw new ThrottlerException("You have exceeded your request quota. Try again later.");
-        throw this.toUserError(e);
-      }
-    }
-  }
-
-  /**
-   * Generates chat responses for user requests.
-   * @param stream If we should send the data over SSE to update the user on the fly instead of waiting for it to be done.
-   */
-  async generateChatContent(chat: ChatHistory, timeframe: ChatTimeframe, allowCharts: boolean, stream = true): Promise<string> {
-    try {
-      chat.model = this.modelName;
-      const { contents, idMap } = await this.promptBuilder.buildChatPrompt(this.user, timeframe, allowCharts);
-      await this.logTokens(contents, "chat response");
-
-      let rawAccumulatedText = "";
-      let lastStreamUpdate = 0;
-      const streamUpdateIntervalMs = 50;
-      for await (const chunkText of this.generateContentStream(contents)) {
-        if (chunkText) {
-          rawAccumulatedText += chunkText;
-          chat.text = this.transformText(rawAccumulatedText, idMap);
-          if (stream && Date.now() - lastStreamUpdate >= streamUpdateIntervalMs) {
-            chat.isThinking = false;
-            this.sseService.sendToUser(this.user, SSEEventType.CHAT, chat);
-            lastStreamUpdate = Date.now();
-          }
-        }
-      }
-
-      return chat.text;
-    } catch (e) {
-      chat.isThinking = false;
-      chat.text = this.toUserError(e).message;
-      await chat.update();
-      this.sseService.sendToUser(this.user, SSEEventType.CHAT, chat);
-      throw e;
-    } finally {
-      chat.isThinking = false;
-      await chat.update();
-      this.sseService.sendToUser(this.user, SSEEventType.CHAT, chat);
-    }
-  }
-
-  /** Single consolidated overview generator that routes prompt building by type. */
-  async generateOverview(overviewType: ChatOverviewType, requestedPeriod?: ChatOverviewPeriod): Promise<ChatOverview> {
-    const period = resolveChatOverviewPeriod(overviewType, requestedPeriod);
-    if (period && isFutureChatOverviewPeriod(period)) throw new BadRequestException("This overview cannot be requested for a future month.");
-    const promptResult = await this.overviewPromptBuilders[overviewType](period);
-
-    await this.logTokens(promptResult.contents, `${overviewType} overview`);
-    const text = await this.generateContent(promptResult.contents, promptResult.idMap);
-    return this.saveOverview(text, overviewType, period);
-  }
-
-  /** Generates a one-off weekly email narrative without persisting it as a chat overview. */
-  async generateWeeklyEmailSummary(summary: WeeklyEmailSummaryData): Promise<string> {
-    const promptResult = await this.promptBuilder.buildWeeklyEmailSummaryPrompt(this.user, summary);
-    await this.logTokens(promptResult.contents, "weekly email summary");
-    return this.generateContent(promptResult.contents, promptResult.idMap);
-  }
-
-  /** Helper to upsert a chat overview by type. */
-  private async saveOverview(text: string, type: ChatOverviewType, period?: ChatOverviewPeriod): Promise<ChatOverview> {
-    const year = period?.year ?? 0;
-    const month = period?.month ?? 0;
-    let status = await ChatOverview.findOne({ where: { user: { id: this.user.id }, type, year, month } });
-    if (status) {
-      status.text = text;
-      status.time = new Date();
-      status.model = this.modelName;
-      await status.update();
-    } else {
-      status = await new ChatOverview(this.user, text, type, new Date(), this.modelName, year, month).insert();
-    }
-    return status;
-  }
-
-  /** Helper function that allows us to inject colors for charts based on our supported backend colors */
-  protected injectChartColors(text: string): string {
+  /** Adds Sprout palette colors to line and pie chart blocks when their JSON is valid. */
+  private injectChartColors(text: string): string {
     const chartRegex = /```chart\s*([\s\S]*?)\s*```/g;
     return text.replace(chartRegex, (match, jsonString) => {
       try {
@@ -264,16 +272,36 @@ export abstract class ChatProvider {
             color: Colors.getColorForFeature(series.label || "Default", [Colors.chatCardBackgroundColor]),
           }));
         } else if (chartData && chartData.type === "pie" && chartData.data) {
-          const colorMapping: Record<string, string> = {};
-          for (const key of Object.keys(chartData.data)) {
-            colorMapping[key] = Colors.getColorForFeature(key, [Colors.chatCardBackgroundColor]);
-          }
-          chartData.colors = colorMapping;
+          const colors: Record<string, string> = {};
+          for (const key of Object.keys(chartData.data)) colors[key] = Colors.getColorForFeature(key, [Colors.chatCardBackgroundColor]);
+          chartData.colors = colors;
         }
         return `\`\`\`chart\n${JSON.stringify(chartData, null, 2)}\n\`\`\``;
-      } catch (e) {
+      } catch {
         return match;
       }
     });
+  }
+
+  /** Moves trusted system content to AI SDK instructions and converts remaining prompt messages. */
+  private toPrompt(contents: ChatPromptContent[]): { instructions?: string; messages: ModelMessage[] } {
+    const instructions: string[] = [];
+    const messages: ModelMessage[] = [];
+
+    for (const content of contents) {
+      const role = content.role === "model" ? "assistant" : content.role;
+      const text = content.parts.map((part) => part.text).join("\n");
+      if (role === "system") {
+        instructions.push(text);
+        continue;
+      }
+      if (role !== "user" && role !== "assistant") {
+        throw new Error(`Unsupported chat message role: ${content.role}`);
+      }
+      messages.push({ role, content: text });
+    }
+
+    const systemInstructions = instructions.join("\n\n");
+    return { instructions: systemInstructions || undefined, messages };
   }
 }

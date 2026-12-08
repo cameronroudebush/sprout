@@ -8,6 +8,8 @@ import 'package:sprout/user/user_config_provider.dart';
 
 part 'chat_provider.g.dart';
 
+const _optimisticMessageIdPrefix = 'optimistic-';
+
 /// State for chat API
 @Riverpod(keepAlive: true)
 Future<ChatApi> chatApi(Ref ref) async {
@@ -42,13 +44,34 @@ class Chat extends _$Chat {
     if (state.value == null) return;
 
     final messages = [...state.value!];
-    final index = messages.indexWhere((m) => m.id == chat.id);
+    var index = messages.indexWhere((m) => m.id == chat.id);
+    if (index == -1 && chat.role == ChatHistoryRoleEnum.user) {
+      var nearestTimeDifference = double.infinity;
+      for (var candidateIndex = 0;
+          candidateIndex < messages.length;
+          candidateIndex++) {
+        final message = messages[candidateIndex];
+        if (!message.id.startsWith(_optimisticMessageIdPrefix) ||
+            message.role != chat.role ||
+            message.text != chat.text) {
+          continue;
+        }
+
+        final timeDifference =
+            message.time.difference(chat.time).inMicroseconds.abs().toDouble();
+        if (timeDifference < nearestTimeDifference) {
+          index = candidateIndex;
+          nearestTimeDifference = timeDifference;
+        }
+      }
+    }
 
     if (index == -1) {
-      messages.insert(0, chat);
+      messages.add(chat);
     } else {
       messages[index] = chat;
     }
+    messages.sort((a, b) => b.time.compareTo(a.time));
 
     state = AsyncData(messages);
   }
@@ -57,9 +80,18 @@ class Chat extends _$Chat {
   Future<void> sendMessage(String message,
       {ChatRequestDTOTimeframeEnum timeframe =
           ChatRequestDTOTimeframeEnum.threeMonths}) async {
-    final api = await ref.read(chatApiProvider.future);
+    final now = DateTime.now();
+    final optimisticMessage = ChatHistory(
+      id: '$_optimisticMessageIdPrefix${now.microsecondsSinceEpoch}',
+      role: ChatHistoryRoleEnum.user,
+      time: now,
+      text: message,
+      isThinking: false,
+    );
+    _updateMessage(optimisticMessage);
 
     try {
+      final api = await ref.read(chatApiProvider.future);
       await api.chatControllerNew(
           ChatRequestDTO(message: message, timeframe: timeframe));
       // SSE updates can arrive while chat history is still loading. Reload once
@@ -72,9 +104,16 @@ class Chat extends _$Chat {
         // Keep live SSE state when the post-request refresh is unavailable.
       }
     } catch (e) {
+      _removeMessage(optimisticMessage.id);
       _clearPendingMessages();
       rethrow;
     }
+  }
+
+  void _removeMessage(String id) {
+    if (state.value == null) return;
+    state =
+        AsyncData(state.value!.where((message) => message.id != id).toList());
   }
 
   /// Marks any messages that are still pending as failed so the UI doesn't hang.

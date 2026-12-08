@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/account/account_provider.dart';
 import 'package:sprout/account/widgets/account_icon.dart';
 import 'package:sprout/api/api.dart';
@@ -27,6 +27,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
   String _lastText = "";
   ChatRequestDTOTimeframeEnum _selectedTimeframe =
       ChatRequestDTOTimeframeEnum.threeMonths;
+  bool _isSending = false;
 
   @override
   void initState() {
@@ -173,14 +174,21 @@ class _ChatInputState extends ConsumerState<ChatInput> {
   }
 
   /// Sends our message to the AI for processing
-  void _send() async {
-    final text = _controller.text.trim();
-    if (text.isNotEmpty) {
+  Future<void> _send([String? message]) async {
+    final text = (message ?? _controller.text).trim();
+    if (text.isEmpty || widget.isLoading || _isSending) return;
+
+    // Lock locally before awaiting API setup or the backend's first thinking event.
+    setState(() => _isSending = true);
+    _hideMentionPopup();
+
+    try {
       await ref
           .read(chatProvider.notifier)
           .sendMessage(text, timeframe: _selectedTimeframe);
       _controller.clear();
-      _hideMentionPopup();
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -216,14 +224,9 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                     padding: const EdgeInsets.only(left: 4, right: 4),
                     child: ActionChip(
                       label: Text(s['title']!),
-                      onPressed: widget.isLoading
+                      onPressed: widget.isLoading || _isSending
                           ? null
-                          : () {
-                              // Send message utilizing the selected timeframe
-                              ref.read(chatProvider.notifier).sendMessage(
-                                  s['message']!,
-                                  timeframe: _selectedTimeframe);
-                            },
+                          : () => _send(s['message']!),
                     ),
                   ))
               .toList(),
@@ -236,6 +239,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDemoMode = ref.watch(unsecureConfigProvider.notifier).isDemoMode();
+    final isLoading = widget.isLoading || _isSending;
     final accounts = ref.watch(accountsProvider).value?.accounts ?? [];
     for (var acc in accounts) {
       _controller.idToNameMap[acc.id] = acc.name;
@@ -261,7 +265,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                   child: TextField(
                     controller: _controller,
                     focusNode: _focusNode,
-                    enabled: !widget.isLoading && !isDemoMode,
+                    enabled: !isLoading && !isDemoMode,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
                       isDense: true,
@@ -275,7 +279,7 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                 ),
                 if (!isDemoMode)
                   PopupMenuButton<ChatRequestDTOTimeframeEnum>(
-                    enabled: !widget.isLoading,
+                    enabled: !isLoading,
                     tooltip: "Historical context duration",
                     initialValue: _selectedTimeframe,
                     menuPadding: EdgeInsets.zero,
@@ -395,8 +399,8 @@ class _ChatInputState extends ConsumerState<ChatInput> {
                     width: 48,
                     height: 48,
                     child: FloatingActionButton(
-                      onPressed: widget.isLoading ? null : _send,
-                      child: widget.isLoading
+                      onPressed: isLoading ? null : _send,
+                      child: isLoading
                           ? const SizedBox(
                               width: 24,
                               height: 24,

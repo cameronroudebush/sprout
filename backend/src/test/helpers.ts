@@ -68,18 +68,11 @@ vi.mock("@backend/config/core", () => ({
         },
       },
       prompt: {
-        type: "gemini",
         enabled: true,
-        gemini: {
-          key: "test-gemini-key",
-          chatModel: "gemini-2.5-flash",
-          overviewModel: "gemini-2.5-flash",
-        },
-        openCode: {
-          key: "test-opencode-key",
-          chatModel: "opencode-chat-model",
-          overviewModel: "opencode-overview-model",
-        },
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        apiKey: "test-gemini-key",
+        chatModel: "gemini-2.5-flash",
+        overviewModel: "gemini-2.5-flash-lite",
       },
       lightModeTiles: [],
       darkModeTiles: [],

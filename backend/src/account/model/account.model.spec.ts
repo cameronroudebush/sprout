@@ -32,6 +32,7 @@ describe("Account", () => {
         AccountType.depository,
         "USD",
         AccountSubType.checking,
+        5000,
       );
 
       expect(account.name).toBe("Checking Account");
@@ -43,6 +44,7 @@ describe("Account", () => {
       expect(account.type).toBe(AccountType.depository);
       expect(account.currency).toBe("USD");
       expect(account.subType).toBe(AccountSubType.checking);
+      expect(account.limit).toBe(5000);
     });
 
     it("should instantiate an Account with undefined optional fields", () => {

@@ -5,7 +5,7 @@ import { AccountHistory } from "@backend/account/model/account.history.model.js"
 import { Account } from "@backend/account/model/account.model.js";
 import { BudgetService } from "@backend/budget/budget.service.js";
 import { Category } from "@backend/category/model/category.model.js";
-import { ChatPromptService } from "@backend/chat/chat.prompt.service.js";
+import { ChatPromptService, type ChatPromptResult } from "@backend/chat/chat.prompt.service.js";
 import { ChatTimeframe } from "@backend/chat/model/api/chat.request.dto.js";
 import { ChatHistory } from "@backend/chat/model/chat.history.model.js";
 import { Configuration } from "@backend/config/core.js";
@@ -19,6 +19,21 @@ import { Transaction } from "@backend/transaction/model/transaction.model.js";
 import { TransactionService } from "@backend/transaction/transaction.service.js";
 import { User } from "@backend/user/model/user.model.js";
 import { Mocked } from "vitest";
+
+/** Returns the standalone contextual-data message from a chat-style prompt. */
+function getContextText(payload: ChatPromptResult): string {
+  return payload.contents.find((content) => content.role === "user" && content.parts[0]?.text.startsWith("CONTEXTUAL DATA:"))!.parts[0]!.text;
+}
+
+/** Parses the JSON context included with a chat-style prompt. */
+function getContextData(payload: ChatPromptResult): any {
+  return JSON.parse(getContextText(payload).split("CONTEXTUAL DATA:")[1]!);
+}
+
+/** Joins prompt messages for assertions spanning instructions and contextual data. */
+function getPromptText(payload: ChatPromptResult): string {
+  return payload.contents.map((content) => content.parts.map((part) => part.text).join("\n")).join("\n");
+}
 
 describe("ChatPromptService", () => {
   let service: ChatPromptService;
@@ -102,11 +117,17 @@ describe("ChatPromptService", () => {
   describe("buildChatPrompt, buildDailyOverviewPrompt, buildHoldingsOverviewPrompt", () => {
     it("should build chat prompt with charts allowed and timeframe filtering", async () => {
       const payload = await service.buildChatPrompt(user, ChatTimeframe.sixMonths, true);
-      const promptText = payload.contents[0]!.parts[0]!.text;
-      const contextData = JSON.parse(promptText.split("CONTEXTUAL DATA:")[1]!);
+      const promptText = getPromptText(payload);
+      const contextData = getContextData(payload);
       expect(payload.contents).toBeDefined();
       expect(payload.idMap).toBeDefined();
+      expect(payload.contents[0]!.role).toBe("system");
+      expect(payload.contents[1]!.role).toBe("user");
       expect(promptText).toContain("NEVER use Markdown tables");
+      expect(promptText).toContain("Do not ask the user to repeat supplied facts");
+      expect(promptText).toContain("Never bold or italicize any sentence or phrase that contains an account @ID");
+      expect(promptText).toContain("**Highest priority: @Acc_0 has the highest rate.**");
+      expect(contextData.accounts[0]).toMatchObject({ t: "depository", b: "1000.00", archived: false });
       expect(contextData.budget).toEqual({
         month: "June 2026",
         totalBudgeted: 500,
@@ -127,12 +148,59 @@ describe("ChatPromptService", () => {
       expect(budgetService.getBudgetOverview).toHaveBeenCalledWith(user);
     });
 
+    it("should expose current debt balances and rates so the model need not ask for supplied facts", async () => {
+      const debtAccount = Account.fromPlain({
+        ...TestEntities.account,
+        id: "loan-account",
+        name: "Student Loan",
+        type: "loan",
+        balance: -12000,
+        interestRate: 6.5,
+      });
+      vi.mocked(Account.find).mockResolvedValue([debtAccount]);
+
+      const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
+      const account = getContextData(payload).accounts[0];
+
+      expect(account).toMatchObject({ t: "loan", b: "-12000.00", r: 6.5 });
+      expect(payload.contents[0]!.parts[0]!.text).toContain("Credit and loan accounts represent debt");
+      expect(payload.contents[0]!.parts[0]!.text).toContain("Do not ask the user to repeat supplied facts");
+    });
+
+    it("includes archived accounts and their linked activity while marking their data stale", async () => {
+      const archivedAccount = Account.fromPlain({ ...TestEntities.account, id: "archived-account", isArchived: true });
+      const archivedTransaction = Transaction.fromPlain({
+        ...TestEntities.transaction,
+        id: "archived-transaction",
+        accountId: archivedAccount.id,
+        account: archivedAccount,
+        posted: new Date(),
+      });
+      vi.mocked(Account.find).mockResolvedValue([TestEntities.account, archivedAccount]);
+      vi.mocked(Transaction.find).mockResolvedValue([TestEntities.transaction, archivedTransaction]);
+      transactionService.findSubscriptions.mockResolvedValue([
+        { transaction: TestEntities.transaction, account: TestEntities.account, period: "monthly", amount: 10 } as any,
+        { transaction: archivedTransaction, account: archivedAccount, period: "monthly", amount: 20 } as any,
+      ]);
+
+      const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
+      const contextData = getContextData(payload);
+
+      expect(Account.find).toHaveBeenCalledWith({ where: { user: { id: user.id } } });
+      expect(contextData.accounts).toHaveLength(2);
+      expect(contextData.accounts.find((account: any) => account.i === payload.idMap.get(archivedAccount.id))).toMatchObject({ archived: true });
+      expect(contextData.transactions).toHaveLength(2);
+      expect(contextData.subscriptions).toHaveLength(2);
+      expect(payload.contents[0]!.parts[0]!.text).toContain("Archived accounts still exist in Sprout");
+      expect(payload.idMap.has(archivedAccount.id)).toBe(true);
+    });
+
     it("should omit budget context when budgeting is disabled", async () => {
       user.config.enableBudgeting = false;
 
       const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
 
-      expect(payload.contents[0]!.parts[0]!.text).not.toContain('"budget"');
+      expect(getContextText(payload)).not.toContain('"budget"');
       expect(budgetService.getBudgetOverview).not.toHaveBeenCalled();
     });
 
@@ -148,7 +216,7 @@ describe("ChatPromptService", () => {
       } as any);
 
       const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.budget).toEqual({
         month: "June 2026",
@@ -217,7 +285,7 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildDailyOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData).not.toHaveProperty("budget");
       expect(budgetService.getBudgetOverview).not.toHaveBeenCalled();
@@ -233,7 +301,7 @@ describe("ChatPromptService", () => {
       vi.mocked(Sync.findOne).mockResolvedValue(Sync.fromPlain({ status: "complete", time: syncTime }) as any);
 
       const payload = await service.buildDailyOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(Sync.findOne).toHaveBeenCalledWith({
         where: { user: { id: user.id }, status: "complete" },
@@ -264,8 +332,8 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const promptText = payload.contents[0]!.parts[0]!.text;
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const promptText = getPromptText(payload);
+      const contextData = getContextData(payload);
 
       expect(contextData).not.toHaveProperty("budget");
       expect(budgetService.getBudgetOverview).not.toHaveBeenCalled();
@@ -300,8 +368,8 @@ describe("ChatPromptService", () => {
       vi.spyOn(Account, "find").mockResolvedValue(accounts);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const promptText = payload.contents[0]!.parts[0]!.text;
-      const contextData = JSON.parse(promptText.split("CONTEXTUAL DATA:")[1]!);
+      const promptText = getPromptText(payload);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts).toHaveLength(5);
       expect(contextData.accounts.map((account: { i: string }) => account.i)).toEqual(["Acc_0", "Acc_1", "Acc_2", "Acc_3", "Acc_4"]);
@@ -336,7 +404,7 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
       const liveHolding = contextData.accounts[0].liveHoldings[0];
 
       expect(liveHolding.liveQuote).toMatchObject({
@@ -374,7 +442,7 @@ describe("ChatPromptService", () => {
         ]);
 
         const payload = await service.buildHoldingsOverviewPrompt(user);
-        const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+        const contextData = getContextData(payload);
 
         expect(contextData.accounts[0].liveHoldings[0].liveQuote).toMatchObject({
           comparisonStatus: "comparable_after_close",
@@ -407,7 +475,7 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts[0].liveHoldings[0].liveQuote).toMatchObject({
         comparisonStatus: "uncomparable_missing_source_timestamp",
@@ -439,7 +507,7 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts[0].liveHoldings[0].liveQuote).toMatchObject({
         comparisonStatus: "uncomparable_nav_pending",
@@ -463,7 +531,7 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts[0].liveHoldings[0].liveQuote).toMatchObject({
         comparisonStatus: "uncomparable_missing_market_reference",
@@ -475,7 +543,7 @@ describe("ChatPromptService", () => {
       holdingService.getLiveHoldingPrices.mockRejectedValue(new Error("Quote service unavailable"));
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts[0].liveHoldings[0].liveQuote).toMatchObject({
         comparisonStatus: "unavailable",
@@ -488,7 +556,7 @@ describe("ChatPromptService", () => {
       vi.spyOn(Account, "find").mockResolvedValue([]);
 
       const payload = await service.buildHoldingsOverviewPrompt(user);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts).toEqual([]);
       expect(contextData.liveMarketReference).toMatchObject({ marketState: null, asOf: null });
@@ -516,7 +584,7 @@ describe("ChatPromptService", () => {
       ]);
 
       const payload = await service.buildHoldingsOverviewPrompt(userWithoutCurrency);
-      const contextData = JSON.parse(payload.contents[0]!.parts[0]!.text.split("CONTEXTUAL DATA:")[1]!);
+      const contextData = getContextData(payload);
 
       expect(contextData.accounts[0].liveHoldings[0].liveQuote).toMatchObject({
         comparisonStatus: "comparable",
@@ -536,10 +604,27 @@ describe("ChatPromptService", () => {
 
       const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
 
-      expect(payload.contents[1]!.parts[0]!.text).toBe("Spend in Cat_1, then Cat_0; not seafood.");
+      expect(payload.contents[2]!.parts[0]!.text).toBe("Spend in Cat_1, then Cat_0; not seafood.");
       expect(payload.idMap.get("Food")).toBe("Cat_0");
       expect(payload.idMap.get("Food & Dining")).toBe("Cat_1");
       expect(Category.find).toHaveBeenCalledWith({ where: { user: { id: user.id } } });
+    });
+
+    it("should redact account identifiers from deleted records in saved chat history", async () => {
+      const deletedAccountId = "a1234567-1234-4234-8234-123456789abc";
+      vi.spyOn(ChatHistory, "find").mockResolvedValue([
+        new ChatHistory(user, `How did @${deletedAccountId} perform?`, "user"),
+        new ChatHistory(user, `@${deletedAccountId} had a large balance.`, "model"),
+      ]);
+
+      const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
+      const historyText = payload.contents
+        .slice(2)
+        .map((message) => message.parts[0]!.text)
+        .join("\n");
+
+      expect(historyText).not.toContain(deletedAccountId);
+      expect(historyText).toContain("[record no longer available]");
     });
 
     it("should build budget overview prompt with budget performance context", async () => {

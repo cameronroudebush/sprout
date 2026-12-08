@@ -1,6 +1,6 @@
 import 'package:collection/collection.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/account/models/extensions/account_extensions.dart';
 import 'package:sprout/account/widgets/account_group.dart';
 import 'package:sprout/account/widgets/accounts_empty.dart';
@@ -8,6 +8,7 @@ import 'package:sprout/api/api.dart';
 import 'package:sprout/net-worth/models/extensions/entity_history_extensions.dart';
 import 'package:sprout/net-worth/net_worth_provider.dart';
 import 'package:sprout/routes/util/navigation_provider.dart';
+import 'package:sprout/shared/providers/currency_provider.dart';
 import 'package:sprout/shared/widgets/charts/util/range_selector.dart';
 import 'package:sprout/user/user_config_provider.dart';
 
@@ -32,6 +33,7 @@ class AccountSummaryView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final formatter = ref.watch(currencyFormatterProvider);
     final config = AccountExtensions.groupConfig;
     final historyAsync = ref.watch(historicalAccountDataProvider);
     final selectedRange = ref.watch(userConfigProvider).value?.netWorthRange ??
@@ -47,6 +49,18 @@ class AccountSummaryView extends ConsumerWidget {
         .map((type) {
       final groupAccounts = accounts.where((a) => a.type == type).toList();
       final ui = config[type]!;
+      final creditAccountsWithLimits = type == AccountTypeEnum.credit
+          ? groupAccounts
+              .where((account) => account.limit != null && account.limit! > 0)
+              .toList()
+          : <Account>[];
+      final totalCreditLimit = creditAccountsWithLimits.fold<double>(
+          0, (total, account) => total + account.limit!.toDouble());
+      final totalCreditBalance = creditAccountsWithLimits.fold<double>(
+          0, (total, account) => total + account.balance.abs().toDouble());
+      final creditCardUtilization = totalCreditLimit > 0
+          ? totalCreditBalance / totalCreditLimit * 100
+          : null;
 
       // Calculate the weighted aggregate percentage change for this group
       double totalGroupValueChange = 0;
@@ -91,6 +105,10 @@ class AccountSummaryView extends ConsumerWidget {
         renderAsCard: individualCards,
         percentChange: groupPercentChange,
         totalChange: totalGroupValueChange,
+        creditCardUtilization: creditCardUtilization,
+        creditCardUtilizationTooltip: creditCardUtilization == null
+            ? null
+            : "Outstanding balances divided by credit limits: ${formatter.format(totalCreditBalance)} ÷ ${formatter.format(totalCreditLimit)}.",
         selectedRange: selectedRange,
         historyList: historyAsync.value,
         allowExpansion: collapsible,

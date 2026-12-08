@@ -24,7 +24,7 @@ describe("ChatController", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    Configuration.server.prompt = { chatRateLimit: { requests: 30, windowMs: 14_400_000 } } as any;
+    Configuration.server.prompt = { chatRateLimit: { requests: 30, windowMs: 14_400_000 }, requestTimeoutMs: 180_000 } as any;
 
     chatService = {
       getModel: vi.fn(),
@@ -74,7 +74,7 @@ describe("ChatController", () => {
 
       const res = await controller.new(user, { message: "Hello", timeframe: ChatTimeframe.threeMonths, allowCharts: true });
 
-      expect(mockModel.generateChatContent).toHaveBeenCalledWith(modelChat, ChatTimeframe.threeMonths, true);
+      expect(mockModel.generateChatContent).toHaveBeenCalledWith(modelChat, ChatTimeframe.threeMonths, true, true, expect.any(AbortSignal));
       expect(modelChat.model).toBe("test-model");
       expect(res).toBe("AI Response");
     });
@@ -179,14 +179,21 @@ describe("ChatController", () => {
         const modelChat = ChatHistory.fromPlain({ id: "model-msg", text: "...", isThinking: true, user });
         modelChat.update = vi.fn().mockResolvedValue(modelChat);
         vi.spyOn(ChatHistory.prototype, "insert").mockResolvedValueOnce(userChat).mockResolvedValueOnce(modelChat);
-        chatService.getModel.mockResolvedValue({ generateChatContent: vi.fn().mockReturnValue(new Promise(() => {})) } as any);
+        let requestSignal: AbortSignal | undefined;
+        const generateChatContent = vi.fn((_chat: ChatHistory, _timeframe: ChatTimeframe, _charts: boolean, _stream: boolean, signal: AbortSignal) => {
+          requestSignal = signal;
+          return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+        });
+        chatService.getModel.mockResolvedValue({ generateChatContent } as any);
 
         const result = controller.new(user, { message: "Hello", timeframe: ChatTimeframe.threeMonths });
         const rejection = expect(result).rejects.toThrow("timed out");
-        await vi.advanceTimersByTimeAsync(60_000);
+        await vi.advanceTimersByTimeAsync(180_000);
 
         await rejection;
+        expect(requestSignal?.aborted).toBe(true);
         expect(modelChat.isThinking).toBe(false);
+        expect(modelChat.text).toBe("The request to the LLM timed out.");
         expect(modelChat.update).toHaveBeenCalled();
       } finally {
         vi.useRealTimers();

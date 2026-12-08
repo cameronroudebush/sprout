@@ -357,10 +357,11 @@ export class PlaidProviderService extends ProviderBase<
       user,
       institution,
       (acc.balances.current || 0) * (isLiability ? -1 : 1),
-      0,
+      (acc.balances.available || 0) * (isLiability ? -1 : 1),
       accType,
       acc.balances.iso_currency_code || "USD",
       this.determineAccountSubType(acc.subtype),
+      acc.balances.limit ?? undefined,
     );
   }
 
@@ -470,7 +471,7 @@ export class PlaidProviderService extends ProviderBase<
         const transactionDate = isToday(parsedDate)
           ? set(parsedDate, { hours: now.getHours(), minutes: now.getMinutes(), seconds: now.getSeconds(), milliseconds: now.getMilliseconds() })
           : parsedDate;
-        const newTx = new Transaction(t.amount * -1, transactionDate, t.name, undefined, false, account);
+        const newTx = new Transaction((t.amount ?? 0) * -1, transactionDate, t.name ?? "UNKNOWN", undefined, false, account);
         newTx.providerId = t.investment_transaction_id;
         newTx.extra = { type: t.type, subtype: t.subtype, quantity: t.quantity, price: t.price, fees: t.fees, securityId: t.security_id };
         return newTx;

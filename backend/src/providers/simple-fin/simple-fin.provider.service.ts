@@ -121,6 +121,7 @@ export class SimpleFINProviderService extends ProviderBase<void, void, string[],
 
         existingAccount.balance = updatedAccount.balance;
         existingAccount.availableBalance = updatedAccount.availableBalance;
+        existingAccount.limit = updatedAccount.limit;
         existingAccount.extra = updatedAccount.extra;
 
         const syncData = accountsOnly
@@ -170,6 +171,7 @@ export class SimpleFINProviderService extends ProviderBase<void, void, string[],
       rawAccount.currency,
       this.determineAccountSubType(rawAccount.name),
     );
+    acc.limit = availableBalance;
     acc.extra = rawAccount.extra;
     return acc;
   }
