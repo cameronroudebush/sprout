@@ -1,6 +1,3 @@
-ARG NODE_VERSION=26
-ARG ALPINE_VERSION=3.24
-
 # -------------------------------
 #       Build Frontend
 # -------------------------------
@@ -13,7 +10,7 @@ RUN flutter build web --release --no-tree-shake-icons --build-name=$(git describ
 # -------------------------------
 #       Build Backend
 # -------------------------------
-FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS backend-build
+FROM node:26-alpine3.25 AS backend-build
 # Install build tools for compiling native C++ modules
 RUN apk add --no-cache git python3 make g++
 WORKDIR /app
@@ -28,7 +25,7 @@ RUN npm run build
 # -------------------------------
 #       Build Final Result
 # -------------------------------
-FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS prod
+FROM node:26-alpine3.25 AS prod
 EXPOSE 80
 
 # Install Nginx and runtime dependencies

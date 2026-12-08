@@ -600,6 +600,14 @@ describe("PlaidProviderService", () => {
       );
       expect(investment[0].description).toBe("Investment");
 
+      const investmentWithMissingFields = await priv.convertPlaidInvestmentTransactions(
+        [{ investment_transaction_id: "it-missing-fields", date: "2020-01-01", amount: undefined, name: undefined }],
+        account,
+        user,
+      );
+      expect(Math.abs(investmentWithMissingFields[0].amount)).toBe(0);
+      expect(investmentWithMissingFields[0].description).toBe("UNKNOWN");
+
       service.plaidClient.investmentsTransactionsGet = vi
         .fn()
         .mockResolvedValue({ data: { investment_transactions: [{ investment_transaction_id: "success" }] } });

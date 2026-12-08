@@ -627,6 +627,47 @@ describe("ChatPromptService", () => {
       expect(historyText).toContain("[record no longer available]");
     });
 
+    it("should use safe fallbacks for missing transaction category and subscription amounts", async () => {
+      const transaction = Transaction.fromPlain({
+        ...TestEntities.transaction,
+        id: "unmapped-transaction",
+        posted: new Date(),
+        account: TestEntities.account,
+        category: undefined,
+      });
+      vi.mocked(Transaction.find).mockResolvedValue([transaction]);
+      transactionService.findSubscriptions.mockResolvedValue([
+        {
+          transaction: TestEntities.transaction,
+          account: TestEntities.account,
+          period: "unknown",
+        } as any,
+      ]);
+
+      const payload = await service.buildChatPrompt(user, ChatTimeframe.threeMonths, false);
+      const contextData = getContextData(payload);
+
+      expect(contextData.transactions[0].split("|").slice(2)).toEqual([expect.any(String), "Cat_0", "Acc_0"]);
+      expect(contextData.subscriptions[0].split("|").slice(1)).toEqual(["0.00", "unknown", expect.any(String), "Acc_0"]);
+      expect(payload.idMap.get("Uncategorized")).toBe("Cat_0");
+    });
+
+    it("should resolve generic account IDs by ID, then name, then unknown fallback", () => {
+      const getGenericAccountId = (
+        service as unknown as {
+          getGenericAccountId: (idMap: Map<string, string>, account: Pick<Account, "id" | "name">) => string;
+        }
+      ).getGenericAccountId.bind(service);
+      const idMap = new Map([
+        ["account-id", "Acc_0"],
+        ["Known account", "Acc_1"],
+      ]);
+
+      expect(getGenericAccountId(idMap, { id: "account-id", name: "Known account" })).toBe("Acc_0");
+      expect(getGenericAccountId(idMap, { id: "missing-id", name: "Known account" })).toBe("Acc_1");
+      expect(getGenericAccountId(idMap, { id: "missing-id", name: "Unknown account" })).toBe("?");
+    });
+
     it("should build budget overview prompt with budget performance context", async () => {
       const payload = await service.buildBudgetOverviewPrompt(user, 2025, 2);
       const promptText = payload.contents[0]!.parts[0]!.text;
@@ -725,6 +766,15 @@ describe("ChatPromptService", () => {
       expect(
         (service as unknown as { formatCleanHistory: (h: ChatHistory[], m: Map<string, string> | null) => unknown[] }).formatCleanHistory([noMapMessage], null),
       ).toHaveLength(1);
+
+      const knownId = "a1234567-1234-4234-8234-123456789abc";
+      const knownIdMessage = new ChatHistory(user, `Known @${knownId}`, "user");
+      vi.spyOn(knownIdMessage, "deIdentifyText").mockReturnValue(`Known @${knownId}`);
+      const knownIdFormatted = (
+        service as unknown as { formatCleanHistory: (h: ChatHistory[], m: Map<string, string>) => Array<{ role: string; parts: Array<{ text: string }> }> }
+      ).formatCleanHistory([knownIdMessage], new Map([[knownId, "Acc_0"]]));
+
+      expect(knownIdFormatted[0]?.parts[0]?.text).toBe(`Known @${knownId}`);
     });
   });
 });

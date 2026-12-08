@@ -36,6 +36,18 @@ describe("ChatConfig", () => {
     ).toBe(false);
   });
 
+  it("resolves empty configuration values safely", () => {
+    expect(resolveChatProviderConfig({})).toMatchObject({
+      baseUrl: "",
+      apiKey: undefined,
+      chatModel: "",
+      overviewModel: "",
+      isOpenCode: false,
+      providerName: "custom",
+      enabled: false,
+    });
+  });
+
   it("should retain chat limits and start disabled without endpoint settings", () => {
     const chat = new ChatConfig();
     expect(chat.maxChatHistory).toBe(10);

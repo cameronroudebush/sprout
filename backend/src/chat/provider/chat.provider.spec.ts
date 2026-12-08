@@ -133,6 +133,14 @@ describe("ChatProvider", () => {
     });
   });
 
+  it("rejects endpoint URLs that do not use HTTP or HTTPS", () => {
+    Configuration.server.prompt.baseUrl = "ftp://example.com/v1";
+    mocks.createOpenAICompatible.mockClear();
+
+    expect(() => new ChatProvider(sseService, promptBuilder, user, "chat")).toThrow(BadRequestException);
+    expect(mocks.createOpenAICompatible).not.toHaveBeenCalled();
+  });
+
   it("estimates prompt token count", async () => {
     await expect(provider.countTokens(contents)).resolves.toBeGreaterThan(0);
   });

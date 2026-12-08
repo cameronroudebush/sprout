@@ -550,7 +550,7 @@ export class ChatPromptService {
       const genericDescriptionId = `T_${txIndex++}`;
       idMap.set(t.id, genericDescriptionId);
 
-      const accId = idMap.get(t.account.id) || idMap.get(t.account.name) || "?";
+      const accId = this.getGenericAccountId(idMap, t.account);
       const cat = getCategoryId(t.category?.name);
       const amt = Number(t.amount).toFixed(2);
       const txDateFormat = isOneDayTimeframe ? "MM/dd/yy HH:mm" : "MM/dd/yy";
@@ -563,7 +563,7 @@ export class ChatPromptService {
       const genericDescriptionId = `Sub_${subIndex++}`;
       idMap.set(s.description || s.transaction.id, genericDescriptionId);
 
-      const accId = idMap.get(s.account.id) || idMap.get(s.account.name) || "?";
+      const accId = this.getGenericAccountId(idMap, s.account);
       const amt = Number((s as any).averageAmount || (s as any).amount || 0).toFixed(2);
       const lastDate = formatDate(s.transaction.posted, "MM/dd/yy");
       return `${genericDescriptionId}|${amt}|${s.period}|${lastDate}|${accId}`;
@@ -605,6 +605,11 @@ export class ChatPromptService {
       }
       return genericId;
     };
+  }
+
+  /** Resolves an account reference using its provider ID, then its name. */
+  private getGenericAccountId(idMap: Map<string, string>, account: Pick<Account, "id" | "name">): string {
+    return idMap.get(account.id) || idMap.get(account.name) || "?";
   }
 
   /** Formats budget values without exposing internal budget/category database IDs. */

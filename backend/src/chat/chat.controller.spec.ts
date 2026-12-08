@@ -199,6 +199,32 @@ describe("ChatController", () => {
         vi.useRealTimers();
       }
     });
+
+    it("should use the default timeout when no timeout is configured", async () => {
+      vi.useFakeTimers();
+      try {
+        Configuration.server.prompt.requestTimeoutMs = undefined as any;
+        vi.spyOn(ChatHistory, "count").mockResolvedValue(0);
+        const userChat = ChatHistory.fromPlain({ id: "user-msg", text: "Hello", user });
+        const modelChat = ChatHistory.fromPlain({ id: "model-msg", text: "...", isThinking: true, user });
+        modelChat.update = vi.fn().mockResolvedValue(modelChat);
+        vi.spyOn(ChatHistory.prototype, "insert").mockResolvedValueOnce(userChat).mockResolvedValueOnce(modelChat);
+        const generateChatContent = vi.fn(
+          (_chat: ChatHistory, _timeframe: ChatTimeframe, _charts: boolean, _stream: boolean, signal: AbortSignal) =>
+            new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+        );
+        chatService.getModel.mockResolvedValue({ generateChatContent } as any);
+
+        const result = controller.new(user, { message: "Hello", timeframe: ChatTimeframe.threeMonths });
+        const rejection = expect(result).rejects.toThrow("timed out");
+        await vi.advanceTimersByTimeAsync(180_000);
+
+        await rejection;
+        expect(modelChat.text).toBe("The request to the LLM timed out.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe("history", () => {

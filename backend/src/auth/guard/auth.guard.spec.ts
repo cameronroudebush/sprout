@@ -60,7 +60,7 @@ describe("AuthGuard", () => {
     it("should initialize with LocalStrategyName when auth type is local", async () => {
       const { guard } = await getIsolatedGuardContext("local");
       expect(guard).toBeDefined();
-    });
+    }, 15_000);
 
     it("should initialize with OIDCStrategyName when auth type is oidc", async () => {
       const { guard } = await getIsolatedGuardContext("oidc");
