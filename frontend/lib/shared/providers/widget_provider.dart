@@ -80,8 +80,8 @@ class WidgetSync extends _$WidgetSync {
   /// even when the app is not in the foreground.
   Future<void> initializeBackground() async {
     if (!kIsWeb) {
-      Workmanager().initialize(callbackDispatcher);
-      Workmanager().registerPeriodicTask(
+      await Workmanager().initialize(callbackDispatcher);
+      await Workmanager().registerPeriodicTask(
         "widget-update-background",
         "widget-update-task",
         frequency: const Duration(minutes: 30),
