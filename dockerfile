@@ -1,7 +1,7 @@
 # -------------------------------
 #       Build Frontend
 # -------------------------------
-FROM ghcr.io/adrianjagielak/flutter:3.50.2 AS frontend-build
+FROM ghcr.io/adrianjagielak/flutter:3.50.3 AS frontend-build
 WORKDIR /app
 COPY .git .git
 COPY ./frontend ./
