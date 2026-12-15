@@ -6,7 +6,6 @@ import 'package:sprout/api/api.dart';
 import 'package:sprout/auth/auth_provider.dart';
 import 'package:sprout/auth/cookie_provider.dart';
 import 'package:sprout/config/config_provider.dart';
-import 'package:sprout/notification/notification_provider.dart';
 import 'package:sprout/shared/api/auto_logout_client.dart';
 import 'package:sprout/shared/api/base_path_client.dart';
 import 'package:sprout/shared/api/browser_client.dart'
@@ -84,12 +83,7 @@ Future<ApiClient> baseAuthenticatedClient(Ref ref) async {
 
       if (authState.value != null) {
         isHandlingUnauthorized = true;
-        Future.microtask(() {
-          ref.read(notificationsProvider.notifier).openFrontendOnly(
-              "Session Expired",
-              type: NotificationTypeEnum.warning,
-              duration: 7);
-        });
+        ref.read(sessionExpiredProvider.notifier).state = true;
         try {
           await auth.logout();
         } finally {

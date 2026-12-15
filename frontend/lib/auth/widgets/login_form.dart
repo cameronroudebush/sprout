@@ -103,6 +103,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
     final configState = ref.watch(unsecureConfigProvider);
     final config = ref.watch(unsecureConfigProvider).value;
     final isDemoMode = ref.watch(unsecureConfigProvider.notifier).isDemoMode();
+    final sessionExpired = ref.watch(sessionExpiredProvider);
 
     // Watch auth and post-login configurations to sync with the router's loading state
     final authState = ref.watch(authProvider);
@@ -126,6 +127,16 @@ class _LoginFormState extends ConsumerState<LoginForm> {
         child: Column(
           spacing: 12,
           children: [
+            if (sessionExpired)
+              SproutNotificationWidget(
+                SproutNotification(
+                  "Your session has expired. Please log in again.",
+                  theme.colorScheme.primary,
+                  theme.colorScheme.onPrimary,
+                  icon: Icons.warning_amber,
+                ),
+                allowMultiLine: true,
+              ),
             if (isDemoMode && !kDebugMode)
               SproutNotificationWidget(
                 SproutNotification(

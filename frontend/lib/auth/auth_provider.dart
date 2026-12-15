@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sprout/api/api.dart';
 import 'package:sprout/auth/cookie_provider.dart';
@@ -12,6 +13,9 @@ import 'package:sprout/shared/providers/logger_provider.dart';
 import 'package:sprout/user/user_provider.dart';
 
 part 'auth_provider.g.dart';
+
+/// Tracks whether the user was redirected to login after an expired session.
+final sessionExpiredProvider = StateProvider<bool>((ref) => false);
 
 /// Returns the authApi configured with the proper base path
 @Riverpod(keepAlive: true)
@@ -84,6 +88,7 @@ class Auth extends _$Auth {
   Future<User?> _applyAuth({User? user}) async {
     final userApi = await ref.read(userApiProvider.future);
     final finalUser = user ?? await userApi.userControllerMe();
+    ref.read(sessionExpiredProvider.notifier).state = false;
     state = AsyncData(finalUser);
     return finalUser;
   }

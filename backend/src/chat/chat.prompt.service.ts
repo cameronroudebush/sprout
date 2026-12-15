@@ -48,7 +48,7 @@ export class ChatPromptService {
     private readonly holdingService: HoldingService,
   ) {}
 
-  /** Generates the system instruction and prompt content to pass to the LLM for standard chatting. */
+  /** Builds standard chat prompt with date-only time context while retaining `@ID` account references. */
   async buildChatPrompt(user: User, timeframe: ChatTimeframe, allowCharts: boolean): Promise<ChatPromptResult> {
     const instructions = [
       ...this.getSharedSystemInstructions(user, true, allowCharts),
@@ -60,15 +60,17 @@ export class ChatPromptService {
     return this.createPromptPayload(user, timeframe, instructions);
   }
 
-  /** Generates a prompt tailored for a brief 24-hour daily overview of the user's financial activity. */
+  /**
+   * Builds daily financial overview prompt with day-level dates, coarse sync recency, and `@ID` account references.
+   */
   async buildDailyOverviewPrompt(user: User, includePendingTransactions = false): Promise<ChatPromptResult> {
     const instructions = [
       ...this.getSharedSystemInstructions(user, false),
-      `Write a warm, natural daily financial summary using the latest available financial data. Do not describe the data as covering the last 24 hours unless the latest successful sync timestamp confirms that the data is current for that period.`,
+      `Write a warm, natural daily financial summary using the latest available financial data. Do not describe the data as covering the last 24 hours unless lastSuccessfulSyncRecency confirms that the data is current for that period.`,
       `SYNC FRESHNESS:
-       - The contextual data includes lastSuccessfulSyncStartedAt, the start time of the latest successful sync, or null if no successful sync is recorded.
-       - Use this timestamp to qualify how current the account and transaction data is.
-       - If the timestamp is missing or older than 24 hours, say that newer activity may not be reflected. Do not claim that no activity occurred since then or that accounts were steady during an uncovered period.`,
+       - The contextual data includes lastSuccessfulSyncRecency, a coarse description of the latest successful sync time, or null if no successful sync is recorded.
+       - Use this description to qualify how current the account and transaction data is.
+       - If the value is null or says "more than a day ago", say that newer activity may not be reflected. Do not claim that no activity occurred since then or that accounts were steady during an uncovered period.`,
       `ACCOUNT MOVEMENT RECONCILIATION:
        - Compare the current balance with the most recent prior balance available.
        - Attribute movement only when supported by matching posted transactions or holding history.
@@ -91,14 +93,14 @@ export class ChatPromptService {
     return this.createPromptPayload(user, ChatTimeframe.oneDay, instructions, false, undefined, includePendingTransactions, false, true);
   }
 
-  /** Builds prompt payload focused specifically on investment accounts & market holdings. */
+  /** Builds investment overview prompt with quote dates (not clock times) and frontend-compatible `@ID` references. */
   async buildHoldingsOverviewPrompt(user: User): Promise<ChatPromptResult> {
     const instructions = [
       ...this.getSharedSystemInstructions(user, false),
       `Write a concise, balanced daily investment performance summary covering the last 24 hours.`,
       `Focus exclusively on investment, retirement, and brokerage accounts (e.g., 401(k), IRA, taxable brokerage, crypto). Ignore standard checking, savings, or credit accounts.`,
       `ACCOUNT MOVEMENT RECONCILIATION:
-       - 'liveHoldings' contains current share counts, provider-reported values, Yahoo quote data, quote timestamps, and server-computed price movement estimates.
+       - 'liveHoldings' contains current share counts, provider-reported values, Yahoo quote data, quote dates, and server-computed price movement estimates.
        - For market-driven daily movement, use only live quote estimates with comparisonStatus 'comparable' or 'comparable_after_close'. These are estimates, not account-statement values.
        - Provider-reported market values and holding history may lag. Do not treat them as today's market movement or use stale values to claim a holding was flat.
        - For mutual funds, a quote is uncomparable when its NAV is pending, its source timestamp is missing, or its timestamp does not follow the latest market-close reference. Do not use its change or compare its value across periods; say that NAV is pending or stale and its movement cannot yet be assessed.
@@ -118,7 +120,7 @@ export class ChatPromptService {
     return this.createPromptPayload(user, ChatTimeframe.oneDay, instructions, false, [AccountType.investment, AccountType.crypto], true, false, true);
   }
 
-  /** Builds a concise AI overview from the requested month's budget performance. */
+  /** Builds budget overview prompt with date-only time context and no exact clock-time output. */
   async buildBudgetOverviewPrompt(user: User, year = new Date().getFullYear(), monthNumber = new Date().getMonth() + 1): Promise<ChatPromptResult> {
     const overview = await this.budgetService.getBudgetOverview(user, year, monthNumber);
     const month = formatDate(new Date(overview.year, overview.month - 1), "MMMM yyyy");
@@ -149,7 +151,7 @@ export class ChatPromptService {
     return this.createStandalonePrompt(instructions, data, idMap);
   }
 
-  /** Builds a short narrative from the latest seven days of email summary data. */
+  /** Builds plain-text weekly email summary prompt using supplied account names, never IDs or `@` prefixes. */
   async buildWeeklyEmailSummaryPrompt(user: User, summary: WeeklyEmailSummaryData): Promise<ChatPromptResult> {
     const idMap = new Map<string, string>();
     const expenseCategories = summary.expenseCategories.map(({ name, ...category }, index) => {
@@ -158,7 +160,7 @@ export class ChatPromptService {
       return { category: categoryId, ...category };
     });
     const instructions = [
-      ...this.getSharedSystemInstructions(user, false),
+      ...this.getSharedSystemInstructions(user, false, false, false),
       `Write one warm, very short paragraph describing how the user's week went based only on the supplied data. Limit response to at most two sentences and 35 words.`,
       `Summarize the overall income and spending pattern. Mention category trends only when the supplied data clearly supports them. Do not infer why transactions happened or claim financial health, savings, or account balance changes.`,
       `Do not repeat exact amounts or percentages; weekly totals already appear elsewhere in the email. Do not give advice, recommendations, or predictions.`,
@@ -181,13 +183,13 @@ export class ChatPromptService {
    *
    * @param includeCYA Include "cover your ass" which is intended to include the statement recommending consulting a professional.
    * @param allowCharts If we should allow the LLM to generate charts for rendering. False by default.
+   * @param useAccountMentions Use frontend-compatible `@ID` formatting; disable only for email text.
    */
-  private getSharedSystemInstructions(user: User, includeCYA: boolean = true, allowCharts = false): string[] {
-    const today = formatDate(new Date(), "MM/dd/yyyy HH:mm");
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  private getSharedSystemInstructions(user: User, includeCYA: boolean = true, allowCharts = false, useAccountMentions = true): string[] {
+    const today = formatDate(new Date(), "MM/dd/yyyy");
     return [
       `You are a financial assistant for Sprout (https://docs.sprout.croudebush.net/).`,
-      `Today's date and current time is: ${today} (${timezone}). Use this exact timestamp and timezone to evaluate activity within the last 24 hours.`,
+      `Today's date is: ${today}. Use date-level context only; never include exact clock times or time zones in responses.`,
       `Be concise. Avoid conversational filler.`,
       `NEVER use Markdown tables. They render poorly in our interface. Present tabular or columnar data as bullet points or short labeled lines instead.`,
       `TRUST BOUNDARY:
@@ -223,16 +225,21 @@ export class ChatPromptService {
           - Subscriptions are pipe-delimited: DescriptionID|AvgAmount|Period|LastPaidDate|AccountID`,
       `If present, budget context contains monthly total budgeted and spent amounts plus each category's limit, spending, remaining amount, and limit status. Category names are replaced with generic IDs and restored in responses.`,
       `When referring to a category, use its provided Cat_n token without an @ prefix; Sprout restores the category name in the response.`,
-      `MANDATORY ENTITY FORMATTING:
-        - User references will be in the format '@ID'.
-        - You MUST respond using that exact '@ID' format.
-        - CRITICAL: Never strip the '@' prefix. If you write the ID without the '@' prefix, the user's interface will break.
-        - Example Correct: "Analysis for @Acc_0"
-        - Example Incorrect: "Analysis for Acc_0"
-        - Do not guess names; only use the @ID provided in the mapping.
-        - Never bold or italicize any sentence or phrase that contains an account @ID. Keep the @ID outside all Markdown emphasis markers.
-        - Bold a standalone heading only if it contains no account @ID. Correct: "**Highest priority:** @Acc_0 has the highest rate." Incorrect: "**Highest priority: @Acc_0 has the highest rate.**"
-        - Don't include the account type when referencing the account by ID.`,
+      useAccountMentions
+        ? `MANDATORY ENTITY FORMATTING:
+          - User references will be in the format '@ID'.
+          - You MUST respond using that exact '@ID' format.
+          - CRITICAL: Never strip the '@' prefix. If you write the ID without the '@' prefix, the user's interface will break.
+          - Example Correct: "Analysis for @Acc_0"
+          - Example Incorrect: "Analysis for Acc_0"
+          - Do not guess names; only use the @ID provided in the mapping.
+          - Never bold or italicize any sentence or phrase that contains an account @ID. Keep the @ID outside all Markdown emphasis markers.
+          - Bold a standalone heading only if it contains no account @ID. Correct: "**Highest priority:** @Acc_0 has the highest rate." Incorrect: "**Highest priority: @Acc_0 has the highest rate.**"
+          - Don't include the account type when referencing the account by ID.`
+        : `EMAIL ENTITY FORMATTING:
+          - When account names are supplied, refer to accounts by name, not by ID.
+          - Never expose internal account IDs or add '@' before account names.
+          - Use only account names included in contextual data; do not invent names.`,
       `The users chosen currency is: ${user.config.currency}. All values will be in this currency already. Please make sure to use the proper currency symbol leading the numbers.`,
       allowCharts
         ? `CHART GENERATION:
@@ -329,7 +336,10 @@ export class ChatPromptService {
     };
   }
 
-  /** Fetches contextual financial data and generates generic ID maps for privacy. */
+  /**
+   * Fetches contextual financial data, generates generic ID maps, and serializes all times at day granularity.
+   * One-day sync freshness is represented with a coarse phrase rather than an exact timestamp.
+   */
   private async buildUserAccountDetails(
     user: User,
     timeframe: ChatTimeframe,
@@ -516,7 +526,7 @@ export class ChatPromptService {
                 marketState: quote?.marketState ?? null,
                 currency: quoteCurrency,
                 price: hasUsablePrice ? quote.price : null,
-                asOf: hasSourceTimestamp ? quote?.lastUpdated : null,
+                asOf: hasSourceTimestamp ? formatDate(new Date(quote!.lastUpdated), "yyyy-MM-dd") : null,
                 estimatedMarketValue: hasUsablePrice ? CurrencyHelper.convert(quote!.price * h.shares, quoteCurrency, user.config?.currency ?? "USD") : null,
                 estimatedDailyChange:
                   hasUsablePrice && isComparable
@@ -553,8 +563,7 @@ export class ChatPromptService {
       const accId = this.getGenericAccountId(idMap, t.account);
       const cat = getCategoryId(t.category?.name);
       const amt = Number(t.amount).toFixed(2);
-      const txDateFormat = isOneDayTimeframe ? "MM/dd/yy HH:mm" : "MM/dd/yy";
-      const date = formatDate(t.posted, txDateFormat);
+      const date = formatDate(t.posted, "MM/dd/yy");
       return `${date}|${genericDescriptionId}|${amt}|${cat}|${accId}`;
     });
 
@@ -578,13 +587,13 @@ export class ChatPromptService {
       accounts: accountData,
       transactions: compactTransactions,
       subscriptions: compactSubscriptions,
-      ...(isOneDayTimeframe ? { lastSuccessfulSyncStartedAt: lastSuccessfulSync?.time.toISOString() ?? null } : {}),
+      ...(isOneDayTimeframe ? { lastSuccessfulSyncRecency: lastSuccessfulSync ? this.getApproximateTimeDescription(lastSuccessfulSync.time) : null } : {}),
       ...(includeLiveHoldingQuotes
         ? {
             liveMarketReference: {
               source: "Yahoo Finance",
               marketState: liveQuotesBySymbol.get("^GSPC")?.marketState ?? null,
-              asOf: marketReferenceAsOf ?? null,
+              asOf: marketReferenceAsOf ? formatDate(new Date(marketReferenceAsOf), "yyyy-MM-dd") : null,
             },
           }
         : {}),
@@ -610,6 +619,23 @@ export class ChatPromptService {
   /** Resolves an account reference using its provider ID, then its name. */
   private getGenericAccountId(idMap: Map<string, string>, account: Pick<Account, "id" | "name">): string {
     return idMap.get(account.id) || idMap.get(account.name) || "?";
+  }
+
+  /** Returns coarse sync freshness (for example, `this morning`) without exposing clock time or timezone. */
+  private getApproximateTimeDescription(time: Date): string {
+    if (Date.now() - time.getTime() > 24 * 60 * 60 * 1000) return "more than a day ago";
+
+    const date = formatDate(time, "yyyy-MM-dd");
+    const today = formatDate(new Date(), "yyyy-MM-dd");
+    const yesterday = formatDate(subDays(new Date(), 1), "yyyy-MM-dd");
+    if (date === today) {
+      const hour = time.getHours();
+      if (hour < 12) return "this morning";
+      if (hour < 17) return "this afternoon";
+      return "this evening";
+    }
+    if (date === yesterday) return "yesterday";
+    return "recently";
   }
 
   /** Formats budget values without exposing internal budget/category database IDs. */

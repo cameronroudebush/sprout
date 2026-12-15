@@ -293,10 +293,13 @@ describe("ChatPromptService", () => {
       expect(contextData.accounts[0].b).toBe("1000.00");
       expect(payload.contents[0]!.parts[0]!.text).toContain("never add holding values on top of the account balance");
       expect(payload.contents[0]!.parts[0]!.text).toContain("Do not describe the data as covering the last 24 hours");
-      expect(contextData.lastSuccessfulSyncStartedAt).toBeNull();
+      expect(contextData.lastSuccessfulSyncRecency).toBeNull();
+      expect(payload.contents[0]!.parts[0]!.text).toContain("MANDATORY ENTITY FORMATTING");
+      expect(payload.contents[0]!.parts[0]!.text).toContain("You MUST respond using that exact '@ID' format");
+      expect(getPromptText(payload)).not.toMatch(/\b\d{1,2}:\d{2}\b|\b(?:UTC|EST)\b/);
     });
 
-    it("should include latest successful sync timestamp in daily overview context", async () => {
+    it("should include latest successful sync recency in daily overview context", async () => {
       const syncTime = new Date("2026-11-05T09:30:00.000Z");
       vi.mocked(Sync.findOne).mockResolvedValue(Sync.fromPlain({ status: "complete", time: syncTime }) as any);
 
@@ -307,7 +310,37 @@ describe("ChatPromptService", () => {
         where: { user: { id: user.id }, status: "complete" },
         order: { time: "DESC" },
       });
-      expect(contextData.lastSuccessfulSyncStartedAt).toBe(syncTime.toISOString());
+      expect(contextData.lastSuccessfulSyncRecency).toBe("more than a day ago");
+    });
+
+    it("should omit clock times from one-day transaction data and normal chat prompts", async () => {
+      vi.mocked(Transaction.find).mockResolvedValue([Transaction.fromPlain({ ...TestEntities.transaction, posted: new Date("2026-11-06T14:37:00.000Z") })]);
+
+      const dailyPayload = await service.buildDailyOverviewPrompt(user);
+      const chatPayload = await service.buildChatPrompt(user, ChatTimeframe.oneDay, false);
+
+      expect(getContextData(dailyPayload).transactions[0]).toMatch(/^\d{2}\/\d{2}\/\d{2}\|/);
+      expect(getPromptText(dailyPayload)).not.toMatch(/\b\d{1,2}:\d{2}\b|\b(?:UTC|EST)\b/);
+      expect(getPromptText(chatPayload)).not.toMatch(/\b\d{1,2}:\d{2}\b|\b(?:UTC|EST)\b/);
+    });
+
+    it("should describe sync recency without exposing a clock time", () => {
+      const getApproximateTimeDescription = (
+        service as unknown as { getApproximateTimeDescription: (time: Date) => string }
+      ).getApproximateTimeDescription.bind(service);
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 5, 15, 14, 30));
+
+      try {
+        expect(getApproximateTimeDescription(new Date(2026, 5, 15, 9))).toBe("this morning");
+        expect(getApproximateTimeDescription(new Date(2026, 5, 15, 14))).toBe("this afternoon");
+        expect(getApproximateTimeDescription(new Date(2026, 5, 15, 18))).toBe("this evening");
+        expect(getApproximateTimeDescription(new Date(2026, 5, 14, 15))).toBe("yesterday");
+        expect(getApproximateTimeDescription(new Date(2026, 5, 14, 13))).toBe("more than a day ago");
+        expect(getApproximateTimeDescription(new Date(2026, 5, 16, 9))).toBe("recently");
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("should build holdings overview prompt", async () => {
@@ -339,6 +372,9 @@ describe("ChatPromptService", () => {
       expect(budgetService.getBudgetOverview).not.toHaveBeenCalled();
       expect(holdingService.getLiveHoldingPrices).toHaveBeenCalledWith(["AAPL", "^GSPC"]);
       expect(contextData.liveMarketReference).toMatchObject({ source: "Yahoo Finance", marketState: MarketState.CLOSED });
+      expect(payload.contents[0]!.parts[0]!.text).toContain("MANDATORY ENTITY FORMATTING");
+      expect(promptText).toContain("never include exact clock times or time zones");
+      expect(promptText).not.toMatch(/\b\d{1,2}:\d{2}\b|\b(?:UTC|EST)\b|T\d{2}:\d{2}/);
       expect(contextData.accounts[0].liveHoldings[0]).toMatchObject({
         symbol: "AAPL",
         shares: 10,
@@ -347,7 +383,7 @@ describe("ChatPromptService", () => {
         liveQuote: {
           comparisonStatus: "comparable",
           price: 200,
-          asOf: "2026-11-05T21:00:00.000Z",
+          asOf: "2026-11-05",
           estimatedMarketValue: 2000,
           estimatedDailyChange: 20,
         },
@@ -409,7 +445,7 @@ describe("ChatPromptService", () => {
 
       expect(liveHolding.liveQuote).toMatchObject({
         comparisonStatus: "uncomparable_nav_not_updated_since_close",
-        asOf: "2026-11-06T13:07:31.000Z",
+        asOf: "2026-11-06",
         estimatedDailyChange: null,
       });
     });
@@ -688,7 +724,7 @@ describe("ChatPromptService", () => {
       expect(JSON.stringify(contextData)).not.toContain("category-default-id");
     });
 
-    it("should build a concise weekly email summary prompt with deidentified categories", async () => {
+    it("should build weekly email summary prompt with deidentified categories and account names, not IDs", async () => {
       const payload = await service.buildWeeklyEmailSummaryPrompt(user, {
         income: 1200,
         expenses: 480,
@@ -700,6 +736,10 @@ describe("ChatPromptService", () => {
 
       expect(payload.idMap.get("Groceries")).toBe("Cat_0");
       expect(promptText).toContain("at most two sentences and 35 words");
+      expect(promptText).toContain("EMAIL ENTITY FORMATTING");
+      expect(promptText).toContain("refer to accounts by name, not by ID");
+      expect(promptText).toContain("Never expose internal account IDs or add '@' before account names");
+      expect(promptText).not.toContain("MANDATORY ENTITY FORMATTING");
       expect(promptText).not.toContain("Groceries");
       expect(contextData.expenseCategories).toEqual([{ category: "Cat_0", total: 300, count: 2 }]);
       expect(contextData.transactionCount).toBe(3);
