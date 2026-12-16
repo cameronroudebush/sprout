@@ -20,6 +20,7 @@ class ApiKeySetting extends ConsumerStatefulWidget {
 
 class _ApiKeySettingState extends ConsumerState<ApiKeySetting> {
   bool? _configured;
+  bool _readOnly = true;
   bool _loading = true;
 
   @override
@@ -32,10 +33,11 @@ class _ApiKeySettingState extends ConsumerState<ApiKeySetting> {
     if (!_loading) setState(() => _loading = true);
     try {
       final api = await ref.read(userApiProvider.future);
-      final status = await api.userControllerGetApiKeyStatus();
+      final settings = await api.userControllerGetApiKeyStatus();
       if (!mounted) return;
       setState(() {
-        _configured = status ?? false;
+        _configured = settings?.configured ?? false;
+        _readOnly = settings?.readOnly ?? true;
         _loading = false;
       });
     } catch (error) {
@@ -56,8 +58,12 @@ class _ApiKeySettingState extends ConsumerState<ApiKeySetting> {
       title: 'API Key',
       customContent: ApiKeyManagementContent(
         configured: _configured == true,
+        readOnly: _readOnly,
         onConfigured: () {
           if (mounted) setState(() => _configured = true);
+        },
+        onAccessUpdated: (readOnly) {
+          if (mounted) setState(() => _readOnly = readOnly);
         },
       ),
     );
@@ -85,12 +91,16 @@ class _ApiKeySettingState extends ConsumerState<ApiKeySetting> {
 /// Content for generating, rotating, copying, and learning how to use an API key.
 class ApiKeyManagementContent extends ConsumerStatefulWidget {
   final bool configured;
+  final bool readOnly;
   final VoidCallback onConfigured;
+  final ValueChanged<bool> onAccessUpdated;
 
   const ApiKeyManagementContent({
     super.key,
     required this.configured,
+    required this.readOnly,
     required this.onConfigured,
+    required this.onAccessUpdated,
   });
 
   @override
@@ -101,7 +111,9 @@ class ApiKeyManagementContent extends ConsumerStatefulWidget {
 class _ApiKeyManagementContentState
     extends ConsumerState<ApiKeyManagementContent> {
   late bool _configured = widget.configured;
+  late bool _readOnly = widget.readOnly;
   bool _rotating = false;
+  bool _updatingAccess = false;
   String? _apiKey;
   String _successTitle = 'API key created';
 
@@ -150,6 +162,30 @@ class _ApiKeyManagementContentState
     }
   }
 
+  Future<void> _updateAccess(bool readOnly) async {
+    if (readOnly == _readOnly) return;
+    setState(() => _updatingAccess = true);
+    try {
+      final api = await ref.read(userApiProvider.future);
+      final settings = await api.userControllerUpdateApiKeyAccess(
+        ApiKeySettingsUpdateDTO(readOnly: readOnly),
+      );
+      if (!mounted) return;
+      if (settings == null) {
+        throw StateError('API returned no API key settings.');
+      }
+      setState(() {
+        _readOnly = settings.readOnly;
+        _updatingAccess = false;
+      });
+      widget.onAccessUpdated(settings.readOnly);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _updatingAccess = false);
+      ref.read(notificationsProvider.notifier).openWithAPIException(error);
+    }
+  }
+
   Future<void> _copyKey() async {
     final apiKey = _apiKey;
     if (apiKey == null) return;
@@ -179,7 +215,7 @@ class _ApiKeyManagementContentState
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 20,
+      spacing: 16,
       children: [
         if (showingNewKey)
           Row(
@@ -206,6 +242,7 @@ class _ApiKeyManagementContentState
           _buildNewKeyPanel(theme)
         else ...[
           _buildInstructions(theme),
+          _buildAccessDropdown(theme, isDemoMode),
           _buildStatus(theme),
         ],
         Row(
@@ -219,7 +256,7 @@ class _ApiKeyManagementContentState
               )
             else ...[
               FilledButton.icon(
-                onPressed: _rotating || isDemoMode
+                onPressed: _rotating || _updatingAccess || isDemoMode
                     ? null
                     : _configured
                         ? _confirmRotation
@@ -236,6 +273,67 @@ class _ApiKeyManagementContentState
               ),
             ],
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAccessDropdown(ThemeData theme, bool isDemoMode) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 2,
+      children: [
+        Row(
+          spacing: 12,
+          children: [
+            Expanded(
+              child: Text('API key access', style: theme.textTheme.titleSmall),
+            ),
+            SizedBox(
+              width: 190,
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<bool>(
+                    value: _readOnly,
+                    isDense: true,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(value: true, child: Text('Read-only')),
+                      DropdownMenuItem(
+                          value: false, child: Text('Write access')),
+                    ],
+                    onChanged: _updatingAccess || _rotating || isDemoMode
+                        ? null
+                        : (readOnly) {
+                            if (readOnly != null) {
+                              _updateAccess(readOnly);
+                            }
+                          },
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 12, right: 12),
+          child: Text(
+            _readOnly
+                ? 'Can view data, but cannot update records or trigger provider syncs.'
+                : 'Can update records and trigger provider syncs.',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
         ),
       ],
     );
@@ -273,14 +371,14 @@ class _ApiKeyManagementContentState
   Widget _buildInstructions(ThemeData theme) {
     final colors = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
+        spacing: 8,
         children: [
           Text(
             'To use an API Key, add it to the X-API-Key header on each request:',
@@ -314,7 +412,7 @@ class _ApiKeyManagementContentState
     final colors = theme.colorScheme;
     return Row(
       spacing: 10,
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.start,
       children: [
         Icon(_configured ? Icons.check_circle : Icons.cancel,
             color: _configured ? colors.primary : colors.error),

@@ -1,6 +1,6 @@
 import 'package:collection/collection.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sprout/account/account_provider.dart';
 import 'package:sprout/account/models/extensions/account_extensions.dart';
 import 'package:sprout/account/widgets/account_icon.dart';
@@ -408,9 +408,14 @@ class _AccountDetailsViewState extends ConsumerState<AccountDetailsView> {
       final VoidCallback? onTap;
 
       if (widget.account.institution.hasError) {
-        message =
-            "Connection issue: ${widget.account.institution.name} requires re-authentication to continue syncing.";
-        onTap = widget.onUpdateConnection;
+        if (widget.account.provider == ProviderTypeEnum.zillow) {
+          message = "Zillow has an error. We will automatically retry later.";
+          onTap = null;
+        } else {
+          message =
+              "Connection issue: ${widget.account.institution.name} requires re-authentication to continue syncing.";
+          onTap = widget.onUpdateConnection;
+        }
       } else {
         message =
             "This account was missing from the latest provider sync and has been archived. You'll need to re-add this account for it to show back up.";

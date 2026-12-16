@@ -106,6 +106,7 @@ export class ChatController {
   }
 
   @Get("overview")
+  @AuthGuard.requireWrite()
   @ApiOperation({ summary: "Returns the financial overview for the user based on the specified overview type." })
   @ApiQuery({
     name: "type",

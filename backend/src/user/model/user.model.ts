@@ -40,6 +40,12 @@ export class User extends DatabaseBase {
   @ApiHideProperty()
   apiKeyHash?: string;
 
+  /** Whether the user's API key is restricted to read-only requests. */
+  @DatabaseDecorators.column({ type: "boolean", default: true })
+  @Exclude()
+  @ApiHideProperty()
+  apiKeyReadOnly = true;
+
   @OneToOne(() => UserConfig, (config) => config.user, { eager: true })
   config: UserConfig;
 

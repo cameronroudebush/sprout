@@ -56,6 +56,8 @@ describe("User model", () => {
       const user = User.fromPlain({ username: "api-key-user" });
       user.update = vi.fn().mockResolvedValue(user);
 
+      expect(user.apiKeyReadOnly).toBe(true);
+
       const apiKey = await user.rotateApiKey();
 
       expect(apiKey).toMatch(/^sprout_[A-Za-z0-9_-]{43}$/);

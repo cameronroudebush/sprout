@@ -135,11 +135,21 @@ describe("UserController", () => {
   });
 
   describe("API key", () => {
-    it("should return whether an API key is configured as a boolean", async () => {
+    it("should return API key configuration and access mode", async () => {
       const userWithKey = { ...TestEntities.user, apiKeyHash: "hashed-key" };
 
-      await expect(controller.getApiKeyStatus(userWithKey as User)).resolves.toBe(true);
-      await expect(controller.getApiKeyStatus(TestEntities.user)).resolves.toBe(false);
+      await expect(controller.getApiKeyStatus(userWithKey as User)).resolves.toEqual({ configured: true, readOnly: true });
+      await expect(controller.getApiKeyStatus(TestEntities.user)).resolves.toEqual({ configured: false, readOnly: true });
+      await expect(controller.getApiKeyStatus({ apiKeyHash: "legacy-key" } as User)).resolves.toEqual({ configured: true, readOnly: true });
+    });
+
+    it("should update API key access mode for the session-authenticated user", async () => {
+      const accessUser = TestEntities.user;
+      accessUser.update = vi.fn().mockResolvedValue(accessUser);
+
+      await expect(controller.updateApiKeyAccess(accessUser, { readOnly: false })).resolves.toEqual({ configured: false, readOnly: false });
+      expect(accessUser.apiKeyReadOnly).toBe(false);
+      expect(accessUser.update).toHaveBeenCalledOnce();
     });
 
     it("should rotate API key and return the new secret string once", async () => {

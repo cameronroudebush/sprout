@@ -36,6 +36,7 @@ export class NotificationController {
   }
 
   @Get("read/all")
+  @AuthGuard.requireWrite()
   @ApiOperation({
     summary: "Marks all notifications read.",
     description: "Used for when the user opens their notification shade.",
@@ -48,6 +49,7 @@ export class NotificationController {
   }
 
   @Get("read/:id")
+  @AuthGuard.requireWrite()
   @ApiOperation({
     summary: "Marks a specific notification read.",
     description: "Marks the given ID's notification read.",

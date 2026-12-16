@@ -120,7 +120,7 @@ describe("AuthGuard", () => {
     }
 
     it("should attach user from X-API-Key", async () => {
-      const request = { headers: { "x-api-key": "sprout_test-key" } };
+      const request = { headers: { "x-api-key": "sprout_test-key" }, method: "GET" };
       const { guard, User } = await setRequest(request);
       const user = Object.create(User.prototype);
       vi.spyOn(User, "findByApiKey").mockResolvedValue(user);
@@ -132,13 +132,48 @@ describe("AuthGuard", () => {
     });
 
     it("should reject API keys on session-only endpoints", async () => {
-      const request = { headers: { "x-api-key": "sprout_test-key" } };
+      const request = { headers: { "x-api-key": "sprout_test-key" }, method: "POST" };
       const { guard, User } = await setRequest(request);
       vi.spyOn(User, "findByApiKey").mockResolvedValue(Object.create(User.prototype));
       reflector.get.mockReturnValue(true);
 
       await expect(guard.canActivate(mockContext)).rejects.toThrow("API keys cannot access this endpoint.");
       expect(User.findByApiKey).not.toHaveBeenCalled();
+    });
+
+    it("should reject write requests from read-only API keys", async () => {
+      const request = { headers: { "x-api-key": "sprout_test-key" }, method: "POST" };
+      const { guard, User } = await setRequest(request);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(Object.assign(Object.create(User.prototype), { apiKeyReadOnly: true }));
+
+      await expect(guard.canActivate(mockContext)).rejects.toThrow("Read-only API keys cannot access this endpoint.");
+    });
+
+    it("should reject requests without a method from read-only API keys", async () => {
+      const request = { headers: { "x-api-key": "sprout_test-key" } };
+      const { guard, User } = await setRequest(request);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(Object.create(User.prototype));
+
+      await expect(guard.canActivate(mockContext)).rejects.toThrow("Read-only API keys cannot access this endpoint.");
+    });
+
+    it("should allow write requests from write-enabled API keys", async () => {
+      const request = { headers: { "x-api-key": "sprout_test-key" }, method: "POST" };
+      const { guard, User } = await setRequest(request);
+      const user = Object.assign(Object.create(User.prototype), { apiKeyReadOnly: false });
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(user);
+
+      await expect(guard.canActivate(mockContext)).resolves.toBe(true);
+      expect(request.user).toBe(user);
+    });
+
+    it("should reject read-only API keys on explicitly write-required GET endpoints", async () => {
+      const request = { headers: { "x-api-key": "sprout_test-key" }, method: "GET" };
+      const { guard, User } = await setRequest(request);
+      vi.spyOn(User, "findByApiKey").mockResolvedValue(Object.assign(Object.create(User.prototype), { apiKeyReadOnly: true }));
+      reflector.get.mockImplementation((key) => key === "write_required");
+
+      await expect(guard.canActivate(mockContext)).rejects.toThrow("Read-only API keys cannot access this endpoint.");
     });
 
     it("should not accept API keys from Authorization Bearer", async () => {
@@ -192,6 +227,11 @@ describe("AuthGuard", () => {
     it("should return a valid decorator composition for attachSessionOnly", async () => {
       const { AuthGuard } = await import("./auth.guard.js");
       expect(AuthGuard.attachSessionOnly()).toBeDefined();
+    });
+
+    it("should return a valid decorator composition for requireWrite", async () => {
+      const { AuthGuard } = await import("./auth.guard.js");
+      expect(AuthGuard.requireWrite()).toBeDefined();
     });
   });
 });

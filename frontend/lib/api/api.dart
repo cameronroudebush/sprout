@@ -54,6 +54,8 @@ part 'model/account_edit_request.dart';
 part 'model/account_merge_dto.dart';
 part 'model/account_sub_type_enum.dart';
 part 'model/account_type_enum.dart';
+part 'model/api_key_settings_dto.dart';
+part 'model/api_key_settings_update_dto.dart';
 part 'model/budget.dart';
 part 'model/budget_history_response_dto.dart';
 part 'model/budget_overview_response_dto.dart';

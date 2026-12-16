@@ -161,7 +161,7 @@ The backend is built with [NestJS](https://nestjs.com/) in TypeScript, utilizing
     - Local and OIDC authentication via Passport strategies:
         - **Local Auth**: Username/password with bcrypt password hashing and JWT sessions stored in an HTTP-only `id` cookie.
         - **OIDC / SSO**: OpenID Connect authorization code flow with discovery endpoint resolution, token exchange, and optional token introspection.
-    - **API Keys**: Users can rotate a personal API key in Settings and authenticate protected API requests with the `X-API-Key` header. Backend stores only a SHA-256 hash; newly rotated keys are returned once and kept only in the settings page until navigation.
+    - **API Keys**: Users can rotate a personal API key in Settings and authenticate protected API requests with the `X-API-Key` header. Backend stores only a SHA-256 hash; newly rotated keys are returned once and kept only in the settings page until navigation. Keys default to read-only; users can switch between read-only and write access in Settings. Read-only keys cannot call write methods or side-effecting GET endpoints, and only session authentication can change this access mode.
 
 9. **AI Chat (`backend/src/chat/`)**:
     - `ChatPromptService` assembles trusted instructions separately from financial context and saved conversation history. It scopes data to the user, pseudonymizes identifiers, includes archived accounts with a stale-data marker, and redacts historical UUID references absent from the current context.

@@ -40,6 +40,7 @@ export const TestEntities = {
       lastName: "Doe",
       username: "johndoe",
       admin: false,
+      apiKeyReadOnly: true,
       config: {
         id: "config-default-id",
         netWorthRange: "oneMonth",

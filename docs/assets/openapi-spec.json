@@ -38,7 +38,7 @@
             "description": "Authentication is required."
           },
           "403": {
-            "description": "Admin privileges required."
+            "description": "API keys cannot access this endpoint.\n\nAdmin privileges required."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -71,6 +71,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -131,6 +134,9 @@
           "401": {
             "description": "Authentication was given but it was invalid."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Authentication was given that was found to be valid but no valid user was found."
           },
@@ -177,6 +183,9 @@
           "401": {
             "description": "Authentication is required.\n\nUser is not authenticated."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -199,17 +208,20 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Whether the current user has an API key.",
+            "description": "Current API key status and access mode.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/ApiKeySettingsDTO"
                 }
               }
             }
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -224,6 +236,50 @@
           }
         ],
         "summary": "Get current user's API key status.",
+        "tags": ["User"]
+      }
+    },
+    "/user/me/api-key/access": {
+      "patch": {
+        "operationId": "UserController_updateApiKeyAccess",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeySettingsUpdateDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "API key access mode updated successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeySettingsDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API keys cannot access this endpoint."
+          },
+          "429": {
+            "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Update API key access mode.",
         "tags": ["User"]
       }
     },
@@ -245,6 +301,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API keys cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -281,7 +340,7 @@
             "description": "Authentication is required.\n\nUser is not authenticated."
           },
           "403": {
-            "description": "Admin privileges required."
+            "description": "API keys cannot access this endpoint.\n\nAdmin privileges required."
           },
           "404": {
             "description": "User with the specified Id not found."
@@ -324,6 +383,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "User with the specified Id not found."
@@ -373,6 +435,9 @@
           "400": {
             "description": "New users are not allowed to be created."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -411,6 +476,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -445,6 +513,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "User couldn't be found."
@@ -492,6 +563,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "User configuration couldn't be found."
           },
@@ -533,6 +607,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -571,6 +648,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -608,6 +688,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "Provider with the specified name not found."
@@ -663,6 +746,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -707,6 +793,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -753,6 +842,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -798,6 +890,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -840,6 +935,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -889,6 +987,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -932,6 +1033,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -993,7 +1097,7 @@
             "description": "Authentication is required."
           },
           "403": {
-            "description": "Admin privileges required."
+            "description": "API keys cannot access this endpoint.\n\nAdmin privileges required."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1036,6 +1140,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1072,6 +1179,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1125,6 +1235,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1158,6 +1271,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1213,6 +1329,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Transaction with the specified ID not found."
           },
@@ -1251,6 +1370,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "Transaction with the specified ID not found."
@@ -1402,6 +1524,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1439,6 +1564,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1500,6 +1628,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1538,6 +1669,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1575,6 +1709,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1619,6 +1756,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Failed to locate a matching category for this transaction rule based on given content."
           },
@@ -1660,6 +1800,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1697,6 +1840,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "Transaction rule with the specified ID not found."
@@ -1753,6 +1899,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Transaction rule with the specified ID not found, does not belong to the user, or doesn't have a matching category."
           },
@@ -1803,6 +1952,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1841,6 +1993,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1868,6 +2023,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1906,6 +2064,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -1940,6 +2101,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -1985,6 +2149,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2012,6 +2179,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2049,6 +2219,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "409": {
             "description": "Thrown if the LLM is already running a request for the current user."
@@ -2089,6 +2262,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2153,6 +2329,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2190,6 +2369,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2233,6 +2415,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2288,6 +2473,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2322,6 +2510,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2374,6 +2565,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2447,6 +2641,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2518,6 +2715,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2591,6 +2791,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2637,6 +2840,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2689,6 +2895,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2757,6 +2966,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2817,6 +3029,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2854,6 +3069,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -2903,6 +3121,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2951,6 +3172,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -2996,6 +3220,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -3034,6 +3261,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -3068,6 +3298,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3106,6 +3339,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3153,6 +3389,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3206,6 +3445,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -3240,6 +3482,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3278,6 +3523,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3325,6 +3573,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3385,8 +3636,8 @@
         "operationId": "AuthController_logout",
         "parameters": [],
         "responses": {
-          "201": {
-            "description": ""
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3516,6 +3767,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -3543,6 +3797,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3588,6 +3845,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Account with the specified ID not found."
           },
@@ -3626,6 +3886,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "Account with the specified ID not found."
@@ -3682,6 +3945,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Account with the specified ID not found or does not belong to the user."
           },
@@ -3722,6 +3988,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3776,6 +4045,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "One or both accounts not found or do not belong to the user."
@@ -3834,6 +4106,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "404": {
             "description": "Institution with the specified ID not found or does not belong to the user."
           },
@@ -3874,6 +4149,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
@@ -3917,6 +4195,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "409": {
             "description": "A similar category already exists."
@@ -3993,6 +4274,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -4039,6 +4323,9 @@
           "401": {
             "description": "Authentication is required."
           },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
+          },
           "429": {
             "description": "Too Many Requests. The user has sent too many requests in a given amount of time."
           }
@@ -4076,6 +4363,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "Category with the specified ID not found."
@@ -4131,6 +4421,9 @@
           },
           "401": {
             "description": "Authentication is required."
+          },
+          "403": {
+            "description": "API key is read-only and cannot access this endpoint."
           },
           "404": {
             "description": "Category with the specified ID not found or does not belong to the user."
@@ -4462,6 +4755,30 @@
           }
         },
         "required": ["id", "username", "admin", "config"]
+      },
+      "ApiKeySettingsDTO": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "Whether the user has an API key configured."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Whether the API key is restricted to read-only access."
+          }
+        },
+        "required": ["configured", "readOnly"]
+      },
+      "ApiKeySettingsUpdateDTO": {
+        "type": "object",
+        "properties": {
+          "readOnly": {
+            "type": "boolean",
+            "description": "Whether the API key should be restricted to read-only access."
+          }
+        },
+        "required": ["readOnly"]
       },
       "UpdateUserDto": {
         "type": "object",

@@ -160,7 +160,7 @@ class UserApi {
   }
 
   /// Get current user's API key status.
-  Future<bool?> userControllerGetApiKeyStatus() async {
+  Future<ApiKeySettingsDTO?> userControllerGetApiKeyStatus() async {
     final response = await userControllerGetApiKeyStatusWithHttpInfo();
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
@@ -172,8 +172,8 @@ class UserApi {
         response.statusCode != HttpStatus.noContent) {
       return await apiClient.deserializeAsync(
         await _decodeBodyBytes(response),
-        'bool',
-      ) as bool;
+        'ApiKeySettingsDTO',
+      ) as ApiKeySettingsDTO;
     }
     return null;
   }
@@ -391,6 +391,66 @@ class UserApi {
         await _decodeBodyBytes(response),
         'String',
       ) as String;
+    }
+    return null;
+  }
+
+  /// Update API key access mode.
+  ///
+  /// Note: This method returns the HTTP [Response].
+  ///
+  /// Parameters:
+  ///
+  /// * [ApiKeySettingsUpdateDTO] apiKeySettingsUpdateDTO (required):
+  Future<Response> userControllerUpdateApiKeyAccessWithHttpInfo(
+    ApiKeySettingsUpdateDTO apiKeySettingsUpdateDTO,
+  ) async {
+    // ignore: prefer_const_declarations
+    final path = r'/user/me/api-key/access';
+
+    // ignore: prefer_final_locals
+    Object? postBody = apiKeySettingsUpdateDTO;
+
+    final queryParams = <QueryParam>[];
+    final headerParams = <String, String>{};
+    final formParams = <String, String>{};
+
+    const contentTypes = <String>['application/json'];
+
+    return apiClient.invokeAPI(
+      path,
+      'PATCH',
+      queryParams,
+      postBody,
+      headerParams,
+      formParams,
+      contentTypes.isEmpty ? null : contentTypes.first,
+    );
+  }
+
+  /// Update API key access mode.
+  ///
+  /// Parameters:
+  ///
+  /// * [ApiKeySettingsUpdateDTO] apiKeySettingsUpdateDTO (required):
+  Future<ApiKeySettingsDTO?> userControllerUpdateApiKeyAccess(
+    ApiKeySettingsUpdateDTO apiKeySettingsUpdateDTO,
+  ) async {
+    final response = await userControllerUpdateApiKeyAccessWithHttpInfo(
+      apiKeySettingsUpdateDTO,
+    );
+    if (response.statusCode >= HttpStatus.badRequest) {
+      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
+    }
+    // When a remote server returns no body with a status of 204, we shall not decode it.
+    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
+    // FormatException when trying to decode an empty string.
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'ApiKeySettingsDTO',
+      ) as ApiKeySettingsDTO;
     }
     return null;
   }

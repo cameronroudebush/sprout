@@ -5,6 +5,8 @@ import { EnabledGuard } from "@backend/config/guard/enabled.guard";
 import { CurrentUser } from "@backend/core/decorator/current-user.decorator";
 import { UserCreationRequest } from "@backend/user/model/api/creation.request.dto";
 import { UserCreationResponse } from "@backend/user/model/api/creation.response.dto";
+import { ApiKeySettingsDTO } from "@backend/user/model/api/api-key-settings.dto";
+import { ApiKeySettingsUpdateDTO } from "@backend/user/model/api/api-key-settings.update.dto";
 import { RegisterDeviceDto } from "@backend/user/model/api/register.device.dto";
 import { UserGetDTO } from "@backend/user/model/api/user.get.dto";
 import { UpdateUserDto } from "@backend/user/model/api/user.update.dto";
@@ -28,7 +30,16 @@ import {
   Req,
   UnauthorizedException,
 } from "@nestjs/common";
-import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from "@nestjs/swagger";
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from "@nestjs/swagger";
 import { FindOptionsWhere } from "typeorm";
 
 /** This controller provides the endpoint for all User related content */
@@ -64,10 +75,22 @@ export class UserController {
 
   @Get("me/api-key")
   @ApiOperation({ summary: "Get current user's API key status." })
-  @ApiOkResponse({ description: "Whether the current user has an API key.", type: Boolean })
+  @ApiOkResponse({ description: "Current API key status and access mode.", type: ApiKeySettingsDTO })
   @AuthGuard.attach()
-  async getApiKeyStatus(@CurrentUser() user: User): Promise<boolean> {
-    return Boolean(user.apiKeyHash);
+  async getApiKeyStatus(@CurrentUser() user: User): Promise<ApiKeySettingsDTO> {
+    return { configured: Boolean(user.apiKeyHash), readOnly: user.apiKeyReadOnly ?? true };
+  }
+
+  @Patch("me/api-key/access")
+  @ApiOperation({ summary: "Update API key access mode." })
+  @ApiBody({ type: ApiKeySettingsUpdateDTO })
+  @ApiOkResponse({ description: "API key access mode updated successfully.", type: ApiKeySettingsDTO })
+  @AuthGuard.attachSessionOnly()
+  @EnabledGuard.attachDemoMode()
+  async updateApiKeyAccess(@CurrentUser() user: User, @Body() data: ApiKeySettingsUpdateDTO): Promise<ApiKeySettingsDTO> {
+    user.apiKeyReadOnly = data.readOnly;
+    await user.update();
+    return this.getApiKeyStatus(user);
   }
 
   @Post("me/api-key/rotate")

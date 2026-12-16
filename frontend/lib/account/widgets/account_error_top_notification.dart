@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sprout/account/account_provider.dart';
 import 'package:sprout/account/models/extensions/account_extensions.dart';
+import 'package:sprout/api/api.dart';
 import 'package:sprout/routes/util/navigation_provider.dart';
 import 'package:sprout/shared/models/notification.dart';
 import 'package:sprout/shared/widgets/notification.dart';
@@ -29,10 +30,23 @@ class AccountErrorNotificationWidget extends ConsumerWidget {
 
     if (brokenAccounts.length < 2) {
       final account = brokenAccounts.first;
-      final name = account.isArchived ? account.name : account.institution.name;
-      message = "$name needs fixed";
+      if (account.provider == ProviderTypeEnum.zillow &&
+          account.institution.hasError) {
+        message = "Zillow has an error.";
+      } else {
+        final name =
+            account.isArchived ? account.name : account.institution.name;
+        message = "$name needs fixed";
+      }
     } else {
-      message = "${brokenAccounts.length} accounts need fixed";
+      final hasZillowError = brokenAccounts.any(
+        (account) =>
+            account.provider == ProviderTypeEnum.zillow &&
+            account.institution.hasError,
+      );
+      message = hasZillowError
+          ? "${brokenAccounts.length} accounts have errors"
+          : "${brokenAccounts.length} accounts need fixed";
     }
 
     return SproutNotificationWidget(

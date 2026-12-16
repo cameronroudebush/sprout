@@ -5,11 +5,12 @@ import { User } from "@backend/user/model/user.model";
 import { applyDecorators, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AuthGuard as PassportAuthGuard } from "@nestjs/passport";
-import { ApiSecurity, ApiUnauthorizedResponse } from "@nestjs/swagger";
+import { ApiForbiddenResponse, ApiSecurity, ApiUnauthorizedResponse } from "@nestjs/swagger";
 
 /** Metadata key that we track if endpoints may allow anonymous usage. */
 const ALLOW_ANON_KEY = "allow_anon";
 const SESSION_ONLY_KEY = "session_only";
+const WRITE_REQUIRED_KEY = "write_required";
 
 /**
  * Helper to determine which strategies to enable based on environment.
@@ -37,8 +38,16 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
       }
 
       const user = await User.findByApiKey(apiKey);
-      if (user) request.authMethod = "api-key";
       request.user = this.handleRequest(user ? null : new UnauthorizedException(), user, null, context);
+      if (user) {
+        request.authMethod = "api-key";
+        const safeMethods = ["GET", "HEAD", "OPTIONS"];
+        const method = typeof request.method === "string" ? request.method.toUpperCase() : "";
+        const isWriteRequired = this.reflector.get<boolean>(WRITE_REQUIRED_KEY, context.getHandler());
+        if (user.apiKeyReadOnly !== false && (!safeMethods.includes(method) || isWriteRequired)) {
+          throw new ForbiddenException("Read-only API keys cannot access this endpoint.");
+        }
+      }
       return true;
     }
 
@@ -49,6 +58,7 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
   static attach() {
     return applyDecorators(
       ApiUnauthorizedResponse({ description: "Authentication is required." }),
+      ApiForbiddenResponse({ description: "API key is read-only and cannot access this endpoint." }),
       ApiSecurity("cookieAuth"),
       ApiSecurity("api-key"),
       UseGuards(AuthGuard),
@@ -58,6 +68,7 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
   /** Optional attachment. If auth fails or is missing, request proceeds with user = null for {@link CurrentUser}. */
   static attachOptional() {
     return applyDecorators(
+      ApiForbiddenResponse({ description: "API key is read-only and cannot access this endpoint." }),
       SetMetadata(ALLOW_ANON_KEY, true), // Mark route as allowing failure
       ApiSecurity("cookieAuth"),
       ApiSecurity("api-key"),
@@ -69,9 +80,18 @@ export class AuthGuard extends PassportAuthGuard(getAuthStrategies()) {
   static attachSessionOnly() {
     return applyDecorators(
       ApiUnauthorizedResponse({ description: "Authentication is required." }),
+      ApiForbiddenResponse({ description: "API keys cannot access this endpoint." }),
       ApiSecurity("cookieAuth"),
       SetMetadata(SESSION_ONLY_KEY, true),
       UseGuards(AuthGuard),
+    );
+  }
+
+  /** Marks an otherwise safe-method route as requiring a write-enabled API key. */
+  static requireWrite() {
+    return applyDecorators(
+      SetMetadata(WRITE_REQUIRED_KEY, true),
+      ApiForbiddenResponse({ description: "API key is read-only and cannot access this endpoint." }),
     );
   }
 

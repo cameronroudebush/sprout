@@ -241,6 +241,10 @@ class ApiClient {
           return AccountSubTypeEnumTypeTransformer().decode(value);
         case 'AccountTypeEnum':
           return AccountTypeEnumTypeTransformer().decode(value);
+        case 'ApiKeySettingsDTO':
+          return ApiKeySettingsDTO.fromJson(value);
+        case 'ApiKeySettingsUpdateDTO':
+          return ApiKeySettingsUpdateDTO.fromJson(value);
         case 'Budget':
           return Budget.fromJson(value);
         case 'BudgetHistoryResponseDto':
