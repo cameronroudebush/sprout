@@ -37,8 +37,20 @@ class WidgetSync extends _$WidgetSync {
   Future<void> build() async {
     if (kIsWeb) return;
 
+    // Start periodic scheduling as part of provider startup so the router can
+    // keep the loading page visible until widget sync is ready.
+    try {
+      await initializeBackground();
+    } catch (e) {
+      LoggerProvider.warning(
+          "Failed to initialize background widget updates: $e");
+    }
+
     // Listen for changes to the auth state
     ref.listen(authProvider, (previous, next) async {
+      // Initial auth resolution is handled below, after it has fully completed.
+      if (previous?.isLoading == true) return;
+
       final authData = next.value;
       if (authData == null) {
         // User logged out or auth is null -> Clear native data
@@ -65,12 +77,20 @@ class WidgetSync extends _$WidgetSync {
       }
     });
 
-    // Determine initial state on startup
-    final initialAuth = ref.read(authProvider).value;
+    // Determine initial state on startup after auth has fully resolved.
+    final initialAuth = await ref.read(authProvider.future);
     if (initialAuth != null) {
-      await updateData();
+      try {
+        await updateData();
+      } catch (e) {
+        LoggerProvider.error("Failed to update widgets during startup: $e");
+      }
     } else {
-      await _saveToNative(null);
+      try {
+        await _saveToNative(null);
+      } catch (e) {
+        LoggerProvider.error("Failed to clear widget data during startup: $e");
+      }
     }
   }
 

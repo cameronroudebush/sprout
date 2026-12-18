@@ -18,7 +18,6 @@ Future<void> main() async {
 
   final container = ProviderContainer();
   await container.read(firebaseProvider.notifier).configure();
-  await container.read(widgetSyncProvider.notifier).initializeBackground();
 
   container.read(widgetSyncProvider);
   container.read(userProvider);

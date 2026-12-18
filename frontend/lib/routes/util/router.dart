@@ -17,6 +17,7 @@ import 'package:sprout/routes/util/route.dart';
 import 'package:sprout/routes/util/routes.dart';
 import 'package:sprout/routes/util/shell.dart';
 import 'package:sprout/shared/providers/splash_time_provider.dart';
+import 'package:sprout/shared/providers/widget_provider.dart';
 import 'package:sprout/shared/widgets/loading.dart';
 import 'package:sprout/shared/widgets/lock.dart';
 import 'package:sprout/user/user_config_provider.dart';
@@ -31,6 +32,7 @@ class RouterNotifier extends ChangeNotifier {
 
   RouterNotifier(this._ref) {
     _ref.listen(sproutSplashManagerProvider, (_, __) => notifyListeners());
+    _ref.listen(widgetSyncProvider, (_, __) => notifyListeners());
     _ref.listen(connectionUrlProvider, (_, __) => notifyListeners());
     _ref.listen(authProvider, (_, __) => notifyListeners());
     _ref.listen(unsecureConfigProvider, (_, __) => notifyListeners());
@@ -193,6 +195,7 @@ String? _authRedirect(Ref ref, GoRouterState state) {
 
   // Read all relevant states
   final splashAsync = ref.read(sproutSplashManagerProvider);
+  final widgetSyncAsync = ref.read(widgetSyncProvider);
   final authState = ref.read(authProvider);
   final connUrlState = ref.read(connectionUrlProvider);
   final apiConfigState = ref.read(secureConfigProvider);
@@ -203,6 +206,7 @@ String? _authRedirect(Ref ref, GoRouterState state) {
 
   // Determine if we are still waiting for core providers
   final isCoreLoading = splashAsync.isLoading ||
+      widgetSyncAsync.isLoading ||
       authState.isLoading ||
       connUrlState.isLoading ||
       (hasConnectionUrl &&
@@ -225,7 +229,9 @@ String? _authRedirect(Ref ref, GoRouterState state) {
           (!userConfigState.hasValue && !userConfigState.hasError));
 
   if (isCoreLoading || isConfigLoading) {
-    if (currentPath == '/login' && !splashAsync.isLoading) {
+    if (currentPath == '/login' &&
+        !splashAsync.isLoading &&
+        !widgetSyncAsync.isLoading) {
       return null;
     }
 
