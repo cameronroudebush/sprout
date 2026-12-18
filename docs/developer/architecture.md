@@ -220,6 +220,14 @@ The frontend is a cross-platform client written in Flutter (Dart), targeting Web
     [ UI Auto-Refreshes Graph ]
 ```
 
+#### Historical balance snapshots
+
+Account and holding history is recorded on each successful provider sync, including multiple syncs on the same day and syncs that return unchanged values. These are sync-driven checkpoints, not a transaction ledger: history helpers save the pre-update state and currently backdate its timestamp by one day. Scheduled provider syncs can run twice daily, so multiple checkpoints may be recorded per account each day.
+
+Keeping these checkpoints preserves more of the state seen across syncs, including intraday movements, and avoids treating a no-change sync as if no data was collected. Historical data also feeds net-worth timelines, loan-payment detection, and AI context. Net-worth timelines carry the last known value forward across days without a snapshot; other consumers read dated history points directly.
+
+Change-only history would reduce rows, but would lose observation timestamps and require every history consumer to handle sparse data and stale periods explicitly. With current database size, retain per-sync snapshots rather than trading away historical detail solely to reduce storage. Revisit only if measured database growth warrants the added complexity.
+
 ---
 
 ## 6. Developer & AI Agent Workflows
