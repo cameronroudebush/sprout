@@ -1,8 +1,15 @@
 import { ApiProperty } from "@nestjs/swagger";
 
 export class PortfolioSummaryDto {
-  @ApiProperty({ description: "Total current market value of the user's portfolio in their configured currency.", example: 125000.5 })
+  @ApiProperty({
+    description:
+      "Total current market value of the user's portfolio in their configured currency, including pending mutual-fund NAVs at their latest quoted value.",
+    example: 125000.5,
+  })
   totalValue!: number;
+
+  @ApiProperty({ description: "Total current market value excluding mutual funds with pending NAVs, in the user's configured currency.", example: 120000.5 })
+  totalValueWithoutPendingNavs!: number;
 
   @ApiProperty({ description: "Estimated value change for holdings with prices available during the current market session.", example: 1250.5 })
   dayChange!: number;

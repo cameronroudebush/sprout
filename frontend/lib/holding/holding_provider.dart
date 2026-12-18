@@ -87,6 +87,7 @@ class PortfolioSummary extends _$PortfolioSummary {
     return await api.holdingControllerGetPortfolioSummary() ??
         PortfolioSummaryDto(
           totalValue: 0,
+          totalValueWithoutPendingNavs: 0,
           dayChange: 0,
           dayChangePercent: 0,
           hasPendingNavs: false,

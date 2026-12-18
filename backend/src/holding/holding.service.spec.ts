@@ -170,6 +170,7 @@ describe("HoldingService", () => {
       expect(service.getLiveHoldingPrices).toHaveBeenCalledWith(["AAPL", "^GSPC"]);
       expect(result).toEqual({
         totalValue: 2000,
+        totalValueWithoutPendingNavs: 2000,
         dayChange: 20,
         dayChangePercent: expect.closeTo(1.0101, 3),
         hasPendingNavs: false,
@@ -192,6 +193,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 0,
+        totalValueWithoutPendingNavs: 0,
         dayChange: 0,
         dayChangePercent: 0,
         hasPendingNavs: false,
@@ -211,6 +213,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 26000,
+        totalValueWithoutPendingNavs: 26000,
         dayChange: 20,
         dayChangePercent: expect.closeTo(1.0101, 3),
         hasPendingNavs: false,
@@ -230,7 +233,8 @@ describe("HoldingService", () => {
       const result = await service.getPortfolioSummary(TestEntities.user);
 
       expect(result).toEqual({
-        totalValue: 2000,
+        totalValue: 3000,
+        totalValueWithoutPendingNavs: 2000,
         dayChange: 20,
         dayChangePercent: expect.closeTo(1.0101, 3),
         hasPendingNavs: true,
@@ -264,6 +268,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 1000,
+        totalValueWithoutPendingNavs: 1000,
         dayChange: 10,
         dayChangePercent: expect.closeTo(1.0101, 3),
         hasPendingNavs: false,
@@ -292,6 +297,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 1000,
+        totalValueWithoutPendingNavs: 1000,
         dayChange: 10,
         dayChangePercent: expect.closeTo(1.0101, 3),
         hasPendingNavs: false,
@@ -318,7 +324,8 @@ describe("HoldingService", () => {
 
       const result = await service.getPortfolioSummary(TestEntities.user);
 
-      expect(result.totalValue).toBe(0);
+      expect(result.totalValue).toBeCloseTo(63.32);
+      expect(result.totalValueWithoutPendingNavs).toBe(0);
       expect(result.dayChange).toBe(0);
       expect(result.hasPendingNavs).toBe(true);
       expect(result.pendingNavSymbols).toEqual(["RFKTX"]);
@@ -343,7 +350,8 @@ describe("HoldingService", () => {
 
       const result = await service.getPortfolioSummary(TestEntities.user);
 
-      expect(result.totalValue).toBe(0);
+      expect(result.totalValue).toBe(1000);
+      expect(result.totalValueWithoutPendingNavs).toBe(0);
       expect(result.dayChange).toBe(0);
       expect(result.hasPendingNavs).toBe(true);
       expect(result.pendingNavSymbols).toEqual(["VFIAX"]);
@@ -358,6 +366,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 0,
+        totalValueWithoutPendingNavs: 0,
         dayChange: 0,
         dayChangePercent: 0,
         hasPendingNavs: false,
@@ -384,7 +393,8 @@ describe("HoldingService", () => {
 
       const result = await service.getPortfolioSummary(TestEntities.user);
 
-      expect(result.totalValue).toBe(0);
+      expect(result.totalValue).toBe(1000);
+      expect(result.totalValueWithoutPendingNavs).toBe(0);
       expect(result.dayChange).toBe(0);
       expect(result.hasPendingNavs).toBe(true);
       expect(result.pendingNavSymbols).toEqual(["VFIAX"]);
@@ -399,6 +409,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 0,
+        totalValueWithoutPendingNavs: 0,
         dayChange: 0,
         dayChangePercent: 0,
         hasPendingNavs: false,
@@ -415,6 +426,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 200,
+        totalValueWithoutPendingNavs: 200,
         dayChange: 0,
         dayChangePercent: 0,
         hasPendingNavs: false,
@@ -433,6 +445,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 200,
+        totalValueWithoutPendingNavs: 200,
         dayChange: 200,
         dayChangePercent: 0,
         hasPendingNavs: false,
@@ -459,6 +472,7 @@ describe("HoldingService", () => {
 
       expect(result).toEqual({
         totalValue: 0,
+        totalValueWithoutPendingNavs: 0,
         dayChange: 0,
         dayChangePercent: 0,
         hasPendingNavs: false,

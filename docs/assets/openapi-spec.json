@@ -6179,8 +6179,13 @@
         "properties": {
           "totalValue": {
             "type": "number",
-            "description": "Total current market value of the user's portfolio in their configured currency.",
+            "description": "Total current market value of the user's portfolio in their configured currency, including pending mutual-fund NAVs at their latest quoted value.",
             "example": 125000.5
+          },
+          "totalValueWithoutPendingNavs": {
+            "type": "number",
+            "description": "Total current market value excluding mutual funds with pending NAVs, in the user's configured currency.",
+            "example": 120000.5
           },
           "dayChange": {
             "type": "number",
@@ -6206,7 +6211,7 @@
             }
           }
         },
-        "required": ["totalValue", "dayChange", "dayChangePercent", "hasPendingNavs", "pendingNavSymbols"]
+        "required": ["totalValue", "totalValueWithoutPendingNavs", "dayChange", "dayChangePercent", "hasPendingNavs", "pendingNavSymbols"]
       },
       "MajorIndexTimelinePoint": {
         "type": "object",

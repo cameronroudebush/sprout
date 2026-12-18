@@ -176,6 +176,7 @@ export class HoldingService {
     const marketIndexQuote = quoteBySymbol.get("^GSPC");
 
     let totalValue = 0;
+    let totalValueWithoutPendingNavs = 0;
     let pricedValue = 0;
     let dayChange = 0;
     const pendingNavSymbols = new Set<string>();
@@ -186,13 +187,14 @@ export class HoldingService {
       if (quote && quote.type !== MarketQuoteType.INVALID && quote.price > 0) {
         const sourceCurrency = quote.currency ?? holding.currency;
         const currentValue = CurrencyHelper.convert(quote.price * holding.shares, sourceCurrency, targetCurrency);
+        totalValue += currentValue;
         const mutualFundNavPending = isMutualFundNavPending(quote, marketIndexQuote);
         if (mutualFundNavPending) {
           pendingNavSymbols.add(holding.symbol);
           continue;
         }
 
-        totalValue += currentValue;
+        totalValueWithoutPendingNavs += currentValue;
         if (quote.type === MarketQuoteType.MONEYMARKET) {
           continue;
         }
@@ -211,6 +213,7 @@ export class HoldingService {
     const hasPendingNavs = pendingNavSymbolList.length > 0;
     return new PortfolioSummaryDto({
       totalValue,
+      totalValueWithoutPendingNavs,
       dayChange,
       dayChangePercent: Number.isFinite(dayChangePercent) ? dayChangePercent : 0,
       hasPendingNavs,

@@ -14,14 +14,18 @@ class PortfolioSummaryDto {
   /// Returns a new [PortfolioSummaryDto] instance.
   PortfolioSummaryDto({
     required this.totalValue,
+    required this.totalValueWithoutPendingNavs,
     required this.dayChange,
     required this.dayChangePercent,
     required this.hasPendingNavs,
     this.pendingNavSymbols = const [],
   });
 
-  /// Total current market value of the user's portfolio in their configured currency.
+  /// Total current market value including pending mutual-fund NAVs at their latest quoted value.
   num totalValue;
+
+  /// Total current market value excluding mutual funds with pending NAVs.
+  num totalValueWithoutPendingNavs;
 
   /// Estimated value change for holdings with prices available during the current market session.
   num dayChange;
@@ -40,6 +44,7 @@ class PortfolioSummaryDto {
       identical(this, other) ||
       other is PortfolioSummaryDto &&
           other.totalValue == totalValue &&
+          other.totalValueWithoutPendingNavs == totalValueWithoutPendingNavs &&
           other.dayChange == dayChange &&
           other.dayChangePercent == dayChangePercent &&
           other.hasPendingNavs == hasPendingNavs &&
@@ -49,6 +54,7 @@ class PortfolioSummaryDto {
   int get hashCode =>
       // ignore: unnecessary_parenthesis
       (totalValue.hashCode) +
+      (totalValueWithoutPendingNavs.hashCode) +
       (dayChange.hashCode) +
       (dayChangePercent.hashCode) +
       (hasPendingNavs.hashCode) +
@@ -56,11 +62,12 @@ class PortfolioSummaryDto {
 
   @override
   String toString() =>
-      'PortfolioSummaryDto[totalValue=$totalValue, dayChange=$dayChange, dayChangePercent=$dayChangePercent, hasPendingNavs=$hasPendingNavs, pendingNavSymbols=$pendingNavSymbols]';
+      'PortfolioSummaryDto[totalValue=$totalValue, totalValueWithoutPendingNavs=$totalValueWithoutPendingNavs, dayChange=$dayChange, dayChangePercent=$dayChangePercent, hasPendingNavs=$hasPendingNavs, pendingNavSymbols=$pendingNavSymbols]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
     json[r'totalValue'] = this.totalValue;
+    json[r'totalValueWithoutPendingNavs'] = this.totalValueWithoutPendingNavs;
     json[r'dayChange'] = this.dayChange;
     json[r'dayChangePercent'] = this.dayChangePercent;
     json[r'hasPendingNavs'] = this.hasPendingNavs;
@@ -83,6 +90,10 @@ class PortfolioSummaryDto {
             'Required key "PortfolioSummaryDto[totalValue]" is missing from JSON.');
         assert(json[r'totalValue'] != null,
             'Required key "PortfolioSummaryDto[totalValue]" has a null value in JSON.');
+        assert(json.containsKey(r'totalValueWithoutPendingNavs'),
+            'Required key "PortfolioSummaryDto[totalValueWithoutPendingNavs]" is missing from JSON.');
+        assert(json[r'totalValueWithoutPendingNavs'] != null,
+            'Required key "PortfolioSummaryDto[totalValueWithoutPendingNavs]" has a null value in JSON.');
         assert(json.containsKey(r'dayChange'),
             'Required key "PortfolioSummaryDto[dayChange]" is missing from JSON.');
         assert(json[r'dayChange'] != null,
@@ -104,6 +115,8 @@ class PortfolioSummaryDto {
 
       return PortfolioSummaryDto(
         totalValue: num.parse('${json[r'totalValue']}'),
+        totalValueWithoutPendingNavs:
+            num.parse('${json[r'totalValueWithoutPendingNavs']}'),
         dayChange: num.parse('${json[r'dayChange']}'),
         dayChangePercent: num.parse('${json[r'dayChangePercent']}'),
         hasPendingNavs: mapValueOfType<bool>(json, r'hasPendingNavs')!,
@@ -169,6 +182,7 @@ class PortfolioSummaryDto {
   /// The list of required keys that must be present in a JSON.
   static const requiredKeys = <String>{
     'totalValue',
+    'totalValueWithoutPendingNavs',
     'dayChange',
     'dayChangePercent',
     'hasPendingNavs',
