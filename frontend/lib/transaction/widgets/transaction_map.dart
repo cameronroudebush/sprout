@@ -32,11 +32,15 @@ class TransactionMapWidget extends ConsumerWidget {
 
     return MapLibreMap(
       options: MapOptions(
-          initStyle: styleUrl,
-          initCenter: Geographic(lat: latitude, lon: longitude),
-          initZoom: 14.0,
-          maxPitch: 0,
-          gestures: isInteractive ? MapGestures.all() : MapGestures.none()),
+        style: MapStyle.url(styleUrl),
+        initCamera: CameraUpdate.position(
+          center: Geographic(lat: latitude, lon: longitude),
+          zoom: 14.0,
+        ),
+        maxPitch: 0,
+        gestures:
+            isInteractive ? const MapGestures() : const MapGestures.none(),
+      ),
       children: [
         SourceAttribution(
           showMapLibre: true,
